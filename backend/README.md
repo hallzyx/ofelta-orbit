@@ -24,7 +24,7 @@ Set variables in the shell before launching. The server does not read `.env` aut
 
 A shop starts with S/3,000 in illustrative credit. Every new reservation snapshots the S/3.50 exchange rate and 100-basis-point commission. Older rows retain their original terms. The source of funds is the demo issuer, not a bank or the user's passkey wallet.
 
-A worker uses RPC to confirm each reservation and, at the deadline, to settle or reverse it. A complete group pays the distributor and Ofelta in one transaction. An incomplete group returns the USDZ to its issuer and restores the shop's credit. The first confirmed shopper activates the automated deposits. Each test account is provisioned on demand and reused across rounds and restarts. Its transaction issues USDZ to that account and transfers it to the reserve in two atomic operations. The room links each confirmed deposit; older illustrated entries without a network payment have no link.
+For new rounds the worker automatically deploys the marketplace escrow with the volume's USDZ issuer and creates one on-chain order per round. After the shopper confirms, it mints and deposits credit in a single Soroban invocation per shop. At the ledger deadline the worker calls the contract to settle the whole group or refund the deposits. SQLite keeps the signed envelopes and receipts so a restart can reconcile in-flight work. Legacy rounds still settle through their original classic Stellar payment path.
 
 **Keep the database private.** Do not commit it or reset it between demos. Use a single server per database. Sign in from the same browser profile and origin for access to existing orders.
 

@@ -9,13 +9,16 @@ services:
         condition: service_healthy
 
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     expose:
       - "8787"
     environment:
       HOST: 0.0.0.0
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      LOCAL_DEMO_ORIGIN: ${LOCAL_DEMO_ORIGIN:-http://localhost:5173}
       OFELTA_DB: /data/data.sqlite
     volumes:
       - ofelta-data:/data

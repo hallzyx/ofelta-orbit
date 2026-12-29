@@ -37,14 +37,14 @@ fn setup() -> Setup {
     env.ledger().with_mut(|li| li.timestamp = 1_000);
 
     let admin = Address::generate(&env);
-    let asset = env.register_stellar_asset_contract_v2(admin);
+    let asset = env.register_stellar_asset_contract_v2(admin.clone());
     asset
         .issuer()
         .set_flag(soroban_sdk::testutils::IssuerFlags::RevocableFlag);
     let token_id = asset.address();
     let treasury = Address::generate(&env);
 
-    let organizer = Address::generate(&env);
+    let organizer = admin;
     let contract_id = env.register(Contract, (&organizer, &treasury, &token_id));
     let distributor = Address::generate(&env);
     Setup {
@@ -55,6 +55,55 @@ fn setup() -> Setup {
         distributor,
         treasury,
     }
+}
+
+#[test]
+fn catalog_credit_reserves_once_and_closes_at_fixed_price() {
+    let s = setup();
+    let client = s.client();
+    let product = String::from_str(&s.env, "Aceite");
+    let id = client.create_catalog_order(&1, &s.distributor, &product, &2_000, &2, &1_000);
+    assert_eq!(
+        id,
+        client.create_catalog_order(&1, &s.distributor, &product, &2_000, &2, &1_000)
+    );
+    let buyer = Address::generate(&s.env);
+    let demo = Address::generate(&s.env);
+    client.commit_credit(&id, &buyer, &1);
+    client.commit_credit(&id, &buyer, &1);
+    assert_eq!(s.token().balance(&s.contract_id), 1_000);
+    assert!(client.try_close_order(&id).is_err());
+    client.commit_credit(&id, &demo, &2);
+    assert_eq!(s.token().balance(&s.contract_id), 3_000);
+    assert!(client
+        .try_commit_credit(&id, &Address::generate(&s.env), &1)
+        .is_err());
+    s.env.ledger().with_mut(|li| li.timestamp = 2_001);
+    assert_eq!(client.close_order(&id), OrderState::Executed);
+    assert_eq!(client.close_order(&id), OrderState::Executed);
+    assert_eq!(s.token().balance(&s.distributor), 2_970);
+    assert_eq!(s.token().balance(&s.treasury), 30);
+    assert_eq!(s.token().balance(&s.contract_id), 0);
+}
+
+#[test]
+fn catalog_credit_refunds_below_threshold() {
+    let s = setup();
+    let client = s.client();
+    let id = client.create_catalog_order(
+        &1,
+        &s.distributor,
+        &String::from_str(&s.env, "Aceite"),
+        &2_000,
+        &2,
+        &1_000,
+    );
+    let buyer = Address::generate(&s.env);
+    client.commit_credit(&id, &buyer, &1);
+    s.env.ledger().with_mut(|li| li.timestamp = 2_001);
+    assert_eq!(client.close_order(&id), OrderState::Refunded);
+    assert_eq!(s.token().balance(&buyer), 1_000);
+    assert_eq!(s.token().balance(&s.treasury), 0);
 }
 
 fn create_order(s: &Setup, deadline: u64) -> u64 {

@@ -2,7 +2,7 @@
 
 [Home](../README.md) / [Documentation](README.md) / Demo
 
-Start [both servers](../README.md#run-locally). Use **ES / EN** on the [landing page](http://localhost:5173/) to choose your recording language, then open [the pitch](http://localhost:5173/PPT). The choice persists across both pages.
+Start the [frontend](../README.md#run-locally). It uses the hosted API unless you override it. Use **ES / EN** on the [landing page](http://localhost:5173/) to choose your recording language, then open [the pitch](http://localhost:5173/PPT). The choice persists across both pages.
 
 ## Opening pitch · about 48 seconds
 
@@ -28,4 +28,4 @@ Use **← / →**, **Space**, **Home**, **End**, touch swipes or the on-screen c
 | Water · 6 bottles | 7 | 10 | S/38 → S/31 | 96 h |
 | Canned fish · 24 cans | 2 | 8 | S/64 → S/52 | 30 h |
 
-**Explain the timing.** Automated shops use reusable Testnet accounts. The first confirmed shopper starts their deposits; a new deployment may take longer while the accounts and trustlines are set up. Open **View test contributions on Stellar** in the room for the individual receipts. A full room is not a payout. The old round remains in history while a new one appears in the marketplace. For a closing example during a short presentation, show the [separate Soroban receipt](liquidacion-usdz-v2.md) or run the [isolated backend test](TESTING.md). Do not change the demo database to speed up the clock.
+**Explain the timing.** Automated shops use reusable Testnet accounts. The first confirmed shopper starts their deposits; a new deployment may take longer while the accounts and trustlines are set up. Open **View test contributions on Stellar** in the room for the individual receipts. A full room is not a payout. The old round remains in history while a new one appears in the marketplace. The room links the escrow contract and each confirmed deposit. The backend invokes closing at the deadline; to see a full lifecycle without waiting days, use the [isolated backend test](TESTING.md). Do not change the demo database to speed up the clock.

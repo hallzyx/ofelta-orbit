@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | Account access | Checkout verifies a passkey assertion or demo-key signature against a time-bound order challenge. The first accepted checkout pins the signer. | A browser-held bearer credential scopes reads. Signing out does not revoke a copied token. The browser-only key is local. |
 | Custody | Separate issuer, reserve, distributor and treasury roles. Signed envelopes are stored for reconciliation. | The local server controls the keys and simulated credit. SQLite is not a production key vault. |
-| Contract authorization | The constructor fixes the operator, token and treasury. Only the operator creates orders. Each participant approves its own deposit. | The operator chooses the vendor, pricing tiers and deadline. The contract cannot guarantee delivery. |
+| Contract authorization | The constructor fixes the operator, token and treasury. Only the operator creates orders. For marketplace orders the backend signs for server-controlled shop accounts after checkout authorization, and both the operator and shop must authorize the atomic Testnet deposit. | The operator chooses the vendor, pricing tiers and deadline. The contract cannot guarantee delivery. |
 | Accounting | Checked arithmetic, one commitment per address per order, bounded participants, deadline enforcement and atomic transfer rollback. | Failed transfers can delay an entire batch. No separate withdrawal path exists for a permanently blocked recipient. |
-| Availability | Anyone can invoke contract closing at or after the deadline. The web worker resumes pending work after restart. | No ledger timer automatically runs the contract. Monitor RPC availability, account trustlines, storage TTL, archived data and WASM retention. |
+| Availability | Anyone can close tiered orders after their deadline. The backend operator closes marketplace orders automatically and resumes after restart. | No ledger timer automatically runs the contract. Monitor RPC availability, account trustlines, storage TTL, archived data and WASM retention. |
 
 ## Handling data
 

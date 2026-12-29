@@ -4,7 +4,7 @@
 
 ## Verified settlement on Stellar Testnet
 
-**Result:** On December 29, 2026, order 1 on the current V2 deployment reached `Executed`. One test participant deposited **1 USDZ**. Closing paid **0.99 USDZ to the distributor** and **0.01 USDZ to Ofelta** in the same transaction. This was a standalone contract smoke test; the web marketplace uses classic Stellar payments.
+**Result:** On December 29, 2026, order 1 on the original V2 demonstration instance reached `Executed`. One test participant deposited **1 USDZ**. Closing paid **0.99 USDZ to the distributor** and **0.01 USDZ to Ofelta** in the same transaction. This was a standalone contract smoke test, separate from the marketplace escrow.
 
 | Network action | Transaction | Confirmed (UTC) | Ledger |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@ The `payout` event fields are `(order_id, gross, net, fee)`. The recorded values
 
 The contract deducts 100 basis points from the achieved price multiplied by total units. It rounds the fee down once in atomic units and pays the remainder to the distributor. Excess deposits go back to participants before the split. An incomplete or cancelled order returns every deposit with no commission.
 
-The [web service](../backend/README.md) uses classic Stellar payments instead. It applies the same rule **per reservation**, so rounding can differ slightly from an aggregate contract order. Purchases created before the fee migration retain a zero fee. The web flow does not submit to the address above.
+The [web service](../backend/README.md) provisions its own escrow instance for its USDZ issuer. Earlier classic-payment purchases retain their original terms. The web flow does not submit to the address above.
 
 ## Internal review
 

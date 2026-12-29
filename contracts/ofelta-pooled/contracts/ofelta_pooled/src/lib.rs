@@ -63,6 +63,7 @@ pub enum DataKey {
     Commitment(u64, Address),
     NextOrderId,
     Policy,
+    CatalogOrder(u64),
 }
 
 #[contract]
@@ -88,9 +89,35 @@ fn load_order(env: &Env, order_id: u64) -> Result<Order, Error> {
 }
 
 fn store_order(env: &Env, order_id: u64, order: &Order) {
+    let key = DataKey::Order(order_id);
+    env.storage().persistent().set(&key, order);
     env.storage()
         .persistent()
-        .set(&DataKey::Order(order_id), order);
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+}
+
+fn insert_order(env: &Env, order: &Order) -> Result<u64, Error> {
+    if order.deadline <= env.ledger().timestamp()
+        || order.deadline - env.ledger().timestamp() > MAX_DURATION
+    {
+        return Err(Error::InvalidDeadline);
+    }
+    let order_id: u64 = env
+        .storage()
+        .persistent()
+        .get(&DataKey::NextOrderId)
+        .unwrap_or(1);
+    env.storage().persistent().set(
+        &DataKey::NextOrderId,
+        &order_id.checked_add(1).ok_or(Error::Capacity)?,
+    );
+    env.storage()
+        .persistent()
+        .extend_ttl(&DataKey::NextOrderId, TTL_THRESHOLD, TTL_EXTEND);
+    store_order(env, order_id, order);
+    env.events()
+        .publish(("ofelta", "create_order"), (order_id,));
+    Ok(order_id)
 }
 
 // V2: a bounded batch keeps closing within the transaction resource budget.
@@ -98,6 +125,8 @@ const MAX_SHOPS: u32 = 12;
 const MAX_DURATION: u64 = 7 * 86400;
 const FEE_DIVISOR: i128 = 100;
 const FEE_BPS: u32 = (10_000 / FEE_DIVISOR) as u32;
+const TTL_THRESHOLD: u32 = 150_000;
+const TTL_EXTEND: u32 = 250_000;
 
 #[contracttype]
 #[derive(Clone)]
@@ -146,6 +175,9 @@ impl Contract {
     }
 
     pub fn policy(env: Env) -> Policy {
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
         env.storage().instance().get(&DataKey::Policy).unwrap()
     }
     /// Create a pooled purchase order.
@@ -191,22 +223,6 @@ impl Contract {
         if !valid_tiers {
             return Err(Error::InvalidTiers);
         }
-        if deadline <= env.ledger().timestamp()
-            || deadline - env.ledger().timestamp() > MAX_DURATION
-        {
-            return Err(Error::InvalidDeadline);
-        }
-
-        let order_id: u64 = env
-            .storage()
-            .persistent()
-            .get(&DataKey::NextOrderId)
-            .unwrap_or(1);
-        env.storage().persistent().set(
-            &DataKey::NextOrderId,
-            &order_id.checked_add(1).ok_or(Error::Capacity)?,
-        );
-
         let order = Order {
             organizer,
             distributor,
@@ -223,29 +239,101 @@ impl Contract {
             total_units: 0,
             state: OrderState::Open,
         };
-        store_order(&env, order_id, &order);
-        env.events()
-            .publish(("ofelta", "create_order"), (order_id,));
-        Ok(order_id)
+        insert_order(&env, &order)
+    }
+
+    /// Fixed-price marketplace round. Its public reference is stable across retries.
+    pub fn create_catalog_order(
+        env: Env,
+        reference: u64,
+        distributor: Address,
+        product: String,
+        deadline: u64,
+        shops: u32,
+        unit_price: i128,
+    ) -> Result<u64, Error> {
+        let policy = Self::policy(env.clone());
+        policy.operator.require_auth();
+        let key = DataKey::CatalogOrder(reference);
+        if let Some(id) = env.storage().persistent().get(&key) {
+            return Ok(id);
+        }
+        if distributor == policy.treasury || distributor == env.current_contract_address() {
+            return Err(Error::InvalidPolicy);
+        }
+        if shops == 0 || shops > MAX_SHOPS || unit_price <= 0 {
+            return Err(Error::InvalidTiers);
+        }
+        let order = Order {
+            organizer: policy.operator,
+            distributor,
+            token: policy.asset,
+            product,
+            deadline,
+            tier1_min: shops,
+            tier2_min: shops,
+            tier3_min: shops,
+            tier1_price: unit_price,
+            tier2_price: unit_price,
+            tier3_price: unit_price,
+            participants: Vec::new(&env),
+            total_units: 0,
+            state: OrderState::Open,
+        };
+        let id = insert_order(&env, &order)?;
+        env.storage().persistent().set(&key, &id);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        Ok(id)
     }
 
     /// Join an order: deposit `units * tier1_price` (the worst-case price).
     /// The difference vs. the final tier price is refunded at closing.
     pub fn commit(env: Env, order_id: u64, participant: Address, units: u32) -> Result<(), Error> {
         participant.require_auth();
+        Self::record_commitment(env, order_id, participant, units, false)
+    }
+
+    /// Reserve treasury-issued test credit in one atomic invocation.
+    pub fn commit_credit(
+        env: Env,
+        order_id: u64,
+        participant: Address,
+        units: u32,
+    ) -> Result<(), Error> {
+        Self::policy(env.clone()).operator.require_auth();
+        participant.require_auth();
+        Self::record_commitment(env, order_id, participant, units, true)
+    }
+
+    fn record_commitment(
+        env: Env,
+        order_id: u64,
+        participant: Address,
+        units: u32,
+        credit: bool,
+    ) -> Result<(), Error> {
         if units == 0 {
             return Err(Error::InvalidUnits);
         }
         let mut order = load_order(&env, order_id)?;
+        let catalog = order.tier1_min == order.tier3_min;
+        if catalog != credit {
+            return Err(Error::InvalidPolicy);
+        }
+        let key = DataKey::Commitment(order_id, participant.clone());
+        if let Some(existing) = env.storage().persistent().get::<_, Commitment>(&key) {
+            if credit && existing.units == units {
+                return Ok(());
+            }
+            return Err(Error::AlreadyCommitted);
+        }
         if order.state != OrderState::Open || env.ledger().timestamp() >= order.deadline {
             return Err(Error::OrderClosed);
         }
-        let key = DataKey::Commitment(order_id, participant.clone());
-        if env.storage().persistent().has(&key) {
-            return Err(Error::AlreadyCommitted);
-        }
-
-        if order.participants.len() >= MAX_SHOPS {
+        let capacity = if catalog { order.tier1_min } else { MAX_SHOPS };
+        if order.participants.len() >= capacity {
             return Err(Error::Capacity);
         }
         order.total_units = order
@@ -259,15 +347,18 @@ impl Contract {
         let deposited: i128 = (units as i128)
             .checked_mul(order.tier1_price)
             .ok_or(Error::InvalidUnits)?;
-        token::Client::new(&env, &order.token).transfer(
-            &participant,
-            &env.current_contract_address(),
-            &deposited,
-        );
+        let escrow = env.current_contract_address();
+        if credit {
+            token::StellarAssetClient::new(&env, &order.token).mint(&participant, &deposited);
+        }
+        token::Client::new(&env, &order.token).transfer(&participant, &escrow, &deposited);
 
         env.storage()
             .persistent()
             .set(&key, &Commitment { units, deposited });
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
         order.participants.push_back(participant.clone());
         store_order(&env, order_id, &order);
 
@@ -286,6 +377,12 @@ impl Contract {
     /// - Otherwise every deposit is refunded in full.
     pub fn close_order(env: Env, order_id: u64) -> Result<OrderState, Error> {
         let mut order = load_order(&env, order_id)?;
+        if order.tier1_min == order.tier3_min {
+            order.organizer.require_auth();
+            if order.state != OrderState::Open {
+                return Ok(order.state);
+            }
+        }
         if order.state != OrderState::Open {
             return Err(Error::AlreadySettled);
         }

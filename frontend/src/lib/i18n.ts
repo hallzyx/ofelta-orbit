@@ -23,6 +23,8 @@ export function selectLanguage(next: Language) {
 
 const english = {
   "Idioma": "Language",
+  "Cómo se repartió el pago del grupo": "How the group payment was split",
+  "Ver contrato en Stellar": "View contract on Stellar",
   "Aceite de girasol": "Sunflower oil",
   "Caja de 12 botellas de 1 L": "12 bottles, 1 L each",
   "Agua de 3 L": "3 L water",

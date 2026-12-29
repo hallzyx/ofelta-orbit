@@ -2,7 +2,10 @@ import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
 import {
+  Address,
   Asset,
+  nativeToScVal,
+  scValToNative,
   Keypair,
   Memo,
   Networks,
@@ -10,6 +13,7 @@ import {
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { Server as RpcServer } from "@stellar/stellar-sdk/rpc";
+import { escrowClient, escrowState, invoke } from "./escrow.ts";
 if (
   process.env.NODE_ENV === "production" ||
   !process.argv.includes("--hackathon") ||
@@ -20,6 +24,9 @@ const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || "127.0.0.1";
 const publicOrigin = process.env.PUBLIC_ORIGIN
   ? new URL(process.env.PUBLIC_ORIGIN).origin
+  : undefined;
+const localDemoOrigin = process.env.LOCAL_DEMO_ORIGIN
+  ? new URL(process.env.LOCAL_DEMO_ORIGIN).origin
   : undefined;
 const NAMES = [
   "Bodega Rosa",
@@ -122,7 +129,9 @@ type Order = {
   closing: string;
   envelope: string | null;
   expires: number;
+  escrow: number;
 };
+type EscrowRound = { contract: string; order_id: string };
 type Product = keyof typeof TEMPLATES;
 db.exec("PRAGMA busy_timeout=5000");
 const config: Record<Product, [number, number]> = {
@@ -168,6 +177,11 @@ if (
     "ALTER TABLE purchases ADD COLUMN fee_bps INTEGER NOT NULL DEFAULT 0 CHECK(fee_bps IN (0,100))",
   );
 }
+if (!db.prepare("PRAGMA table_info(purchases)").all().some((c) => c.name === "escrow")) {
+  db.exec("ALTER TABLE purchases ADD COLUMN escrow INTEGER NOT NULL DEFAULT 0");
+}
+const escrow = escrowClient(db, rpc);
+
 function one<T>(sql: string, ...args: (string | number)[]) {
   return db.prepare(sql).get(...args) as T | undefined;
 }
@@ -244,7 +258,7 @@ function pendingCount(id: number) {
   )!.n;
 }
 const demoPrefix = "demo:";
-function queueDemo(o: Offer, at: number) {
+function queueDemo(o: Offer, at: number, onChain: number) {
   const active = new Set(all<{ signer: string }>(
     "SELECT signer FROM purchases WHERE offer_id=? AND owner LIKE 'demo:%' AND state!='failed'",
     o.id,
@@ -252,8 +266,8 @@ function queueDemo(o: Offer, at: number) {
   const slot = NAMES.findIndex((_, i) => !active.has(demoPrefix + i));
   if (slot < 0) return;
   run(
-    `INSERT INTO purchases(id,owner,signer,offer_id,name,units,total,state,created,pen_per_usdz,fee_bps)
-     VALUES(?,?,?,?,?,1,?,'pending',?,?,?)`,
+    `INSERT INTO purchases(id,owner,signer,offer_id,name,units,total,state,created,pen_per_usdz,fee_bps,escrow)
+     VALUES(?,?,?,?,?,1,?,'pending',?,?,?,?)`,
     randomUUID(),
     demoPrefix + slot,
     demoPrefix + slot,
@@ -263,6 +277,7 @@ function queueDemo(o: Offer, at: number) {
     at,
     PEN_PER_USDZ,
     FEE_BPS,
+    onChain,
   );
 }
 function confirm(order: Order, hash: string, demoWallet?: Keypair) {
@@ -297,14 +312,14 @@ function confirm(order: Order, hash: string, demoWallet?: Keypair) {
       o.id,
     )!.n;
     for (let i = baseline; i < o.baseline && summary(offer(o.id)!).remaining > pendingCount(o.id); i++)
-      queueDemo(o, at);
+      queueDemo(o, at, order.escrow);
   }
 }
 function tick() {
-  const rows = all<{ offer_id: number; first: number }>(
-    "SELECT offer_id,min(paid) AS first FROM purchases WHERE state='held' AND owner NOT LIKE 'demo:%' GROUP BY offer_id",
+  const rows = all<{ offer_id: number; first: number; escrow: number }>(
+    "SELECT offer_id,min(paid) AS first,max(escrow) AS escrow FROM purchases WHERE state='held' AND owner NOT LIKE 'demo:%' GROUP BY offer_id",
   );
-  for (const { offer_id, first } of rows) {
+  for (const { offer_id, first, escrow: onChain } of rows) {
     const o = offer(offer_id)!;
     if (o.deadline_ts <= now() + 10000) continue;
     const slots = summary(o).remaining - pendingCount(o.id);
@@ -314,7 +329,7 @@ function tick() {
       o.id,
     )!;
     const at = first + 6000 + Math.max(0, n - o.baseline) * 1000;
-    if (now() >= at) queueDemo(o, now());
+    if (now() >= at) queueDemo(o, now(), onChain);
   }
   catalog();
 }
@@ -334,6 +349,9 @@ function view(order: Order) {
     penPerUsdz: order.pen_per_usdz,
     feeBps: order.fee_bps,
     payout: order.state === "settled" ? split(order) : null,
+    escrow: order.escrow ? one<EscrowRound>(
+      "SELECT contract,order_id FROM escrow_rounds WHERE offer_id=? AND order_id!=''", o.id,
+    ) ?? null : null,
     state: order.state,
     paid: order.paid,
     created: order.created,
@@ -385,16 +403,67 @@ function getKey(role: string) {
   });
   return key;
 }
-const amount = (o: Order) => (o.total / o.pen_per_usdz).toFixed(7);
+function atomicUnits(amount: number) {
+  return BigInt(amount.toFixed(7).replace(".", ""));
+}
+function formatUsdz(value: bigint) {
+  return `${value / 10_000_000n}.${String(value % 10_000_000n).padStart(7, "0")}`;
+}
+function depositUnits(o: Order) {
+  return o.escrow
+    ? atomicUnits(o.total / o.units / o.pen_per_usdz) * BigInt(o.units)
+    : atomicUnits(o.total / o.pen_per_usdz);
+}
+const amount = (o: Order) => formatUsdz(depositUnits(o));
 // En USDZ se liquida con siete decimales, sin redondear dos veces.
 function split(order: Order) {
-  const gross = BigInt(amount(order).replace(".", ""));
+  const gross = order.escrow
+    ? all<Order>("SELECT * FROM purchases WHERE offer_id=? AND state='settled'", order.offer_id)
+        .reduce((sum, purchase) => sum + depositUnits(purchase), 0n)
+    : depositUnits(order);
   const fee = (gross * BigInt(order.fee_bps)) / 10_000n;
-  const format = (n: bigint) =>
-    `${n / 10000000n}.${String(n % 10000000n).padStart(7, "0")}`;
-  return { vendor: format(gross - fee), fee: format(fee) };
+  return { vendor: formatUsdz(gross - fee), fee: formatUsdz(fee) };
 }
 const ready = new Set<string>();
+async function prepareAccount(kp: Keypair, asset: Asset) {
+  if (ready.has(kp.publicKey())) return;
+  const url =
+    "https://horizon-testnet.stellar.org/accounts/" + kp.publicKey();
+  let resp = await fetch(url, { signal: AbortSignal.timeout(9000) });
+  if (resp.status === 404) {
+    await fetch("https://friendbot.stellar.org/?addr=" + kp.publicKey(), {
+      signal: AbortSignal.timeout(18000),
+    });
+    resp = await fetch(url, { signal: AbortSignal.timeout(9000) });
+  }
+  if (!resp.ok) throw new Error("Cuenta no disponible");
+  if (
+    kp.publicKey() !== asset.getIssuer() &&
+    !(await resp.json()).balances.some(
+      (b: { asset_code: string; asset_issuer: string }) =>
+          b.asset_code === "USDZ" && b.asset_issuer === asset.getIssuer(),
+    )
+  ) {
+    const trust = new TransactionBuilder(
+      await rpc.getAccount(kp.publicKey()),
+      { networkPassphrase: Networks.TESTNET, fee: "10000" },
+    )
+      .addOperation(Operation.changeTrust({ asset }))
+      .setTimeout(60)
+      .build();
+    trust.sign(kp);
+    const sent = await rpc.sendTransaction(trust);
+    if (sent.status === "ERROR")
+      throw new Error("No se pudo preparar USDZ");
+    for (let n = 0; n < 15; n++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if ((await rpc.getTransaction(sent.hash)).status === "SUCCESS") break;
+    }
+    if ((await rpc.getTransaction(sent.hash)).status !== "SUCCESS")
+      throw new Error("Cuenta pendiente");
+  }
+  ready.add(kp.publicKey());
+}
 async function processOrder(order: Order) {
   const reserving = order.state === "pending";
   const o = offer(order.offer_id)!;
@@ -423,42 +492,7 @@ async function processOrder(order: Order) {
       reserving || !full ? [issuer, vault, demoWallet] : [vault, vendor, treasury];
     for (const kp of required) {
       if (!kp || ready.has(kp.publicKey())) continue;
-      const url =
-        "https://horizon-testnet.stellar.org/accounts/" + kp.publicKey();
-      let resp = await fetch(url, { signal: AbortSignal.timeout(9000) });
-      if (resp.status === 404) {
-        await fetch("https://friendbot.stellar.org/?addr=" + kp.publicKey(), {
-          signal: AbortSignal.timeout(18000),
-        });
-        resp = await fetch(url, { signal: AbortSignal.timeout(9000) });
-      }
-      if (!resp.ok) throw new Error("Cuenta no disponible");
-      if (
-        kp !== issuer &&
-        !(await resp.json()).balances.some(
-          (b: { asset_code: string; asset_issuer: string }) =>
-            b.asset_code === "USDZ" && b.asset_issuer === issuer.publicKey(),
-        )
-      ) {
-        const trust = new TransactionBuilder(
-          await rpc.getAccount(kp.publicKey()),
-          { networkPassphrase: Networks.TESTNET, fee: "10000" },
-        )
-          .addOperation(Operation.changeTrust({ asset }))
-          .setTimeout(60)
-          .build();
-        trust.sign(kp);
-        const sent = await rpc.sendTransaction(trust);
-        if (sent.status === "ERROR")
-          throw new Error("No se pudo preparar USDZ");
-        for (let n = 0; n < 15; n++) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          if ((await rpc.getTransaction(sent.hash)).status === "SUCCESS") break;
-        }
-        if ((await rpc.getTransaction(sent.hash)).status !== "SUCCESS")
-          throw new Error("Cuenta pendiente");
-      }
-      ready.add(kp.publicKey());
+      await prepareAccount(kp, asset);
     }
     const acct = await rpc.getAccount(source.publicKey());
     const expires = Math.floor(
@@ -532,6 +566,76 @@ async function processOrder(order: Order) {
       TransactionBuilder.fromXDR(envelope, Networks.TESTNET),
     );
 }
+async function processEscrow(order: Order) {
+  const offerData = offer(order.offer_id)!;
+  const issuer = getKey("issuer_secret");
+  const asset = new Asset("USDZ", issuer.publicKey());
+  const addr = (key: Keypair) => Address.fromString(key.publicKey()).toScVal();
+  const round = () => one<EscrowRound>(
+    "SELECT contract,order_id FROM escrow_rounds WHERE offer_id=?", order.offer_id,
+  );
+  let current = round();
+
+  if (order.state === "held") {
+    if (!current?.order_id) throw new Error("Missing Soroban round");
+    const { contract, order_id } = current;
+    const result = await escrow.submit("close:" + offerData.id, issuer, () =>
+      invoke(contract, "close_order", nativeToScVal(BigInt(order_id), { type: "u64" })),
+    );
+    if (result) {
+      run("UPDATE purchases SET state=?,closing=? WHERE offer_id=? AND escrow=1 AND state='held'",
+        escrowState(result.value), result.hash, offerData.id);
+    }
+    return;
+  }
+
+  const stepId = "commit:" + order.id;
+  if (!escrow.hasStep(stepId) &&
+      (offerData.deadline_ts <= now() + 8000 || now() - order.created > 300000)) {
+    run("UPDATE purchases SET state='failed' WHERE id=?", order.id);
+    return;
+  }
+  const deadline = Math.floor(offerData.deadline_ts / 1000);
+  const treasury = getKey("treasury_secret");
+  const vendor = getKey("vendor_secret");
+  if (!current) {
+    for (const account of [issuer, vendor, treasury]) await prepareAccount(account, asset);
+    const contract = await escrow.instance(issuer, treasury, asset);
+    if (!contract || offerData.deadline_ts <= now() + 8000) return;
+    run("INSERT INTO escrow_rounds VALUES(?,?,'')", offerData.id, contract);
+    current = { contract, order_id: "" };
+  }
+  if (!current.order_id) {
+    const { contract } = current;
+    const created = await escrow.submit("round:" + offerData.id, issuer, () =>
+      invoke(contract, "create_catalog_order",
+        nativeToScVal(BigInt(offerData.id), { type: "u64" }), addr(vendor),
+        nativeToScVal(offerData.product, { type: "string" }),
+        nativeToScVal(BigInt(deadline), { type: "u64" }),
+        nativeToScVal(offerData.target, { type: "u32" }),
+        nativeToScVal(depositUnits({ ...order, units: 1, total: offerData.price_pen }), { type: "i128" }),
+      ), undefined, deadline,
+    );
+    if (!created) return;
+    const orderId = String(scValToNative(created.value));
+    run("UPDATE escrow_rounds SET order_id=? WHERE offer_id=?", orderId, offerData.id);
+    current = { contract, order_id: orderId };
+  }
+
+  const simulated = order.owner.startsWith(demoPrefix);
+  const participant = getKey(simulated ? order.signer : "shop:" + order.owner);
+  if (!escrow.hasStep(stepId)) await prepareAccount(participant, asset);
+  const { contract, order_id } = current;
+  const receipt = await escrow.submit(stepId, issuer, () =>
+    invoke(contract, "commit_credit", nativeToScVal(BigInt(order_id), { type: "u64" }),
+      addr(participant), nativeToScVal(order.units, { type: "u32" })),
+    participant, deadline,
+  );
+  if (receipt) atomic(() => {
+    run("UPDATE purchases SET hash=? WHERE id=?", receipt.hash, order.id);
+    confirm(order, receipt.hash, simulated ? participant : undefined);
+  });
+}
 let running = false;
 async function worker() {
   if (running) return;
@@ -540,10 +644,13 @@ async function worker() {
     const item = one<Order>(
       `SELECT p.* FROM purchases p JOIN offers o ON p.offer_id=o.id
  WHERE p.state='pending' OR (p.state='held' AND o.deadline_ts<=? AND NOT EXISTS(SELECT 1 FROM purchases q WHERE q.offer_id=p.offer_id AND q.state='pending'))
- ORDER BY (p.envelope IS NOT NULL) DESC,p.created LIMIT 1`,
+ ORDER BY (p.envelope IS NOT NULL OR EXISTS(
+   SELECT 1 FROM escrow_steps s WHERE s.value IS NULL AND
+     s.id IN ('commit:'||p.id, 'round:'||p.offer_id, 'close:'||p.offer_id)
+ )) DESC, (p.state='held') DESC,p.created LIMIT 1`,
       now(),
     );
-    if (item) await processOrder(item);
+    if (item) await (item.escrow ? processEscrow(item) : processOrder(item));
   } catch (e) {
     console.error(
       "Stellar:",
@@ -676,9 +783,12 @@ function checkout(owner: string, b: Checkout, origin: string) {
     );
   }
   const target = b.personal ? insert(key, true) : o.id;
+  const prior = one<{ escrow: number }>(
+    "SELECT escrow FROM purchases WHERE offer_id=? AND state!='failed' LIMIT 1", target,
+  );
   run("INSERT OR IGNORE INTO shop_keys VALUES(?,?)", owner, b.signer);
   run(
-    "INSERT INTO purchases(id,owner,signer,offer_id,name,units,total,state,created,pen_per_usdz,fee_bps) VALUES(?,?,?,?,?,?,?,'pending',?,?,?)",
+    "INSERT INTO purchases(id,owner,signer,offer_id,name,units,total,state,created,pen_per_usdz,fee_bps,escrow) VALUES(?,?,?,?,?,?,?,'pending',?,?,?,?)",
     b.id,
     owner,
     b.signer,
@@ -689,6 +799,7 @@ function checkout(owner: string, b: Checkout, origin: string) {
     now(),
     PEN_PER_USDZ,
     FEE_BPS,
+    prior?.escrow ?? 1,
   );
   return view(purchase(b.id)!);
 }
@@ -702,7 +813,7 @@ const app = http.createServer(async (req, res) => {
     res.end(JSON.stringify(body));
   };
   if (
-    origin &&
+    origin && origin !== localDemoOrigin &&
     (publicOrigin
       ? origin !== publicOrigin
       : !/^http:\/\/(localhost|127\.0\.0\.1):(?:5173|4173)$/.test(origin))
@@ -721,6 +832,9 @@ const app = http.createServer(async (req, res) => {
         network: "testnet",
         poolWallets: one<{ n: number }>("SELECT count(*) n FROM wallets")!.n,
         usdzIssuer: getKey("issuer_secret").publicKey(),
+        escrowContract: one<{ contract: string }>(
+          "SELECT contract FROM escrow_rounds WHERE order_id!='' ORDER BY offer_id DESC LIMIT 1",
+        )?.contract ?? null,
       });
     if (path === "/api/offers" && req.method === "GET")
       return send(200, { offers: atomic(catalog) });

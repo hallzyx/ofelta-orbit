@@ -8,11 +8,12 @@ import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, scValToNative } from "@stellar/stellar-sdk";
+import { Server } from "@stellar/stellar-sdk/rpc";
 
 test(
   "Rondas, reservas, recuperación y cierre en Stellar Testnet",
-  { timeout: 315000 },
+  { timeout: 330000 },
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "ofelta-test-"));
     const filename = join(dir, "isolated.sqlite");
@@ -99,6 +100,8 @@ test(
     assert.equal(ids.size, 12);
     const current = await oil();
     assert.equal(db.prepare("SELECT count(*) AS n FROM purchases WHERE owner LIKE 'demo:%'").get()?.n, 0);
+    db.prepare("UPDATE offers SET target=2,baseline=1,deadline_ts=? WHERE id=?")
+      .run(Date.now() + 145000, current.id);
     const first = sign(current.id);
     assert.equal((await post({ ...first, units: 2 })).status, 409);
     assert.equal((await post(sign(1))).status, 409);
@@ -107,7 +110,7 @@ test(
     assert.equal((await post(sign(current.id))).status, 409);
     assert.equal((await api("account")).reserved, 41);
     async function waitFor(id: string, state: string, ready = (_order: Awaited<ReturnType<typeof api>>) => true) {
-      for (let n = 0; n < 125; n++) {
+      for (let n = 0; n < 195; n++) {
         const order = await api("orders/" + id);
         if (order.state === state && ready(order)) return order;
         assert.notEqual(order.state, "failed");
@@ -123,82 +126,57 @@ test(
     const demoHashes = (order: typeof complete): string[] =>
       order.participants.flatMap(({ hash }: { hash: string | null }) => hash ? [hash] : []);
     const deposits = demoHashes(complete);
-    assert.equal(deposits.length, 4);
-    assert.equal(new Set(deposits).size, 4);
+    assert.equal(deposits.length, 1);
     assert.ok(deposits.every((hash) => hash !== complete.hash));
     await stop();
     child = await start();
     assert.deepEqual(demoHashes(await api("orders/" + first.id)), deposits);
+    db.exec(`
+      CREATE TRIGGER shortened_personal_test_round AFTER INSERT ON offers
+      WHEN NEW.kind='colecta' BEGIN
+        UPDATE offers SET target=10, deadline_ts=NEW.created_at+55000 WHERE id=NEW.id;
+      END;
+    `);
     const second = sign((await oil()).id, true);
     assert.equal((await post(second)).status, 200);
     const personal = await waitFor(second.id, "held", (o) => demoHashes(o).length > 0);
-    db.prepare("UPDATE offers SET deadline_ts=? WHERE id=?").run(
-      Date.now() - 1,
-      personal.offer.id,
-    );
     for (let n = 0; n < 15 && (await oil()).id === current.id; n++)
       await delay(1000);
     assert.notEqual((await oil()).id, current.id);
     assert.equal((await api("orders/" + first.id)).offer.remaining, 0);
-    db.prepare("UPDATE offers SET deadline_ts=? WHERE id=?").run(
-      Date.now() - 1,
-      current.id,
-    );
     await stop();
     child = await start();
     const refund = await waitFor(second.id, "refunded");
     const settled = await waitFor(first.id, "settled");
     assert.ok(refund.closing && settled.closing);
     assert.equal(refund.payout, null);
-    assert.deepEqual(settled.payout, {
-      vendor: "11.5971429",
-      fee: "0.1171428",
-    });
-    const operations = async (hash: string) => {
-      const result = await fetch(
-        "https://horizon-testnet.stellar.org/transactions/" +
-          hash +
-          "/operations",
+    assert.deepEqual(settled.payout, { vendor: "23.1942857", fee: "0.2342857" });
+    assert.equal(settled.escrow.contract, refund.escrow.contract);
+    assert.notEqual(settled.escrow.order_id, refund.escrow.order_id);
+    const rpc = new Server("https://soroban-testnet.stellar.org");
+    async function event(hash: string, name: string) {
+      const tx = await rpc.getTransaction(hash);
+      assert.equal(tx.status, "SUCCESS");
+      const result = tx.events.contractEventsXdr.flat().find((entry) =>
+        entry.body().v0().topics().length > 1 && scValToNative(entry.body().v0().topics()[1]) === name
       );
-      assert.ok(result.ok);
-      return (await result.json())._embedded.records as {
-        amount: string; from: string; to: string; asset_code: string
-      }[];
-    };
-    const payments = async (hash: string) =>
-      (await operations(hash)).map(
-        (op) => {
-          assert.equal(op.asset_code, "USDZ");
-          return [op.to, op.amount];
-        },
-      );
-    function recipient(role: string) {
-      const row = db.prepare("SELECT v FROM meta WHERE k=?").get(role) as {
-        v: string;
-      };
-      return Keypair.fromSecret(row.v).publicKey();
+      assert.ok(result, name);
+      return scValToNative(result.body().v0().data());
     }
-    assert.deepEqual(await payments(settled.closing), [
-      [recipient("vendor_secret"), "11.5971429"],
-      [recipient("treasury_secret"), "0.1171428"],
-    ]);
-    assert.deepEqual(await payments(refund.closing), [
-      [recipient("issuer_secret"), "11.7142857"],
-    ]);
-    async function demoAccount(hash: string) {
-      const [issue, reserve] = await operations(hash);
-      assert.equal(issue.from, recipient("issuer_secret"));
-      assert.equal(issue.to, reserve.from);
-      assert.equal(reserve.to, recipient("reserve_secret"));
-      assert.equal(reserve.amount, "11.7142857");
-      return reserve.from;
-    }
-    const participants = await Promise.all(deposits.map(demoAccount));
-    assert.equal(new Set(participants).size, 4);
-    const reused = demoHashes(personal)[0];
-    assert.ok(participants.includes(await demoAccount(reused)));
-    console.log("Testnet demo deposit receipts:", deposits.join(", "));
-    console.log("Testnet deposit from a reused demo account:", reused);
+    const buyer = await event(reserved.hash, "commit");
+    const firstDemo = await event(deposits[0], "commit");
+    const reused = await event(demoHashes(personal)[0], "commit");
+    assert.equal(String(buyer[0]), settled.escrow.order_id);
+    assert.equal(firstDemo[0], buyer[0]);
+    assert.notEqual(firstDemo[1], buyer[1]);
+    assert.equal(firstDemo[1], reused[1]);
+    assert.equal(String(reused[0]), refund.escrow.order_id);
+    assert.deepEqual(await event(settled.closing, "payout"), [buyer[0], 234285714n, 231942857n, 2342857n]);
+    assert.deepEqual((await event(refund.closing, "close_order")).at(-1), ["Refunded"]);
+    console.log("Soroban receipts:", JSON.stringify({
+      escrow: settled.escrow, buyer: reserved.hash, demo: deposits[0],
+      settlement: settled.closing, reused: demoHashes(personal)[0], refund: refund.closing,
+    }));
     const account = await api("account");
     assert.equal(account.orders.length, 2);
     assert.equal(account.available, 2959);

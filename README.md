@@ -12,30 +12,20 @@
 
 ## What to review in two minutes
 
-The [Soroban V2 Testnet instance](https://stellar.expert/explorer/testnet/contract/CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T) settled a 1 USDZ test order. The [verification record](docs/liquidacion-usdz-v2.md) links the deployment, order, deposit and settlement on that instance.
+New marketplace orders deposit test USDZ in Soroban and close automatically after their deadline. Each order room links to its contract and transaction receipts. The [original V2 verification record](docs/liquidacion-usdz-v2.md) is a separate historical smoke test.
 
 | Question | Where to look |
 | --- | --- |
 | Why build this? | [Five-slide pitch](frontend/src/pages/PitchPage.tsx) · [PRODUCE, August 2026](https://www.producempresarial.pe/wp-content/uploads/2026/09/PPT_-Bodegueros_2025_04.08.2026_rev.pdf) reports **403,412** formal shops in 2025. This is market context, not Ofelta adoption. |
 | What does a shopkeeper do? | [Browse offers](frontend/src/pages/OfertasPage.tsx), join an open round or start a group, reserve funds and follow the [order room](frontend/src/pages/SalaPage.tsx). |
-| What actually moves on Stellar? | [The server](backend/server.ts) issues test USDZ to a reserve account and signs **classic Stellar payments** at closing. [Testnet integration test](backend/integration.test.ts). |
-| What runs on Soroban? | [The separate Rust contract](contracts/ofelta-pooled/) escrows deposits, applies price tiers and splits proceeds. [Executed settlement](https://stellar.expert/explorer/testnet/tx/bb96b2d5514739a3c9cef6ef85d908be3ad02e8b11a78cb54facfb5150fd34b2). |
+| What actually moves on Stellar? | [The server](backend/server.ts) sends an authenticated deposit for each shop to the round’s Soroban escrow. The contract pays the distributor at closing or returns the full deposits. [Testnet integration test](backend/integration.test.ts). |
+| What runs on Soroban? | [The Rust contract](contracts/ofelta-pooled/) escrows deposits, applies fixed catalog prices or standalone price tiers, and splits proceeds. |
 | How does Ofelta earn revenue? | On a successful new purchase, the distributor receives the final amount less a **1% commission**. No added buyer fee. No commission on refunds. |
-| What is simulated? | The starting S/3,000 credit, automated shops and fulfillment. The automated accounts submit verifiable Testnet deposits after the first confirmed shopper. **No real money or deliveries.** The web demo does not call the V2 escrow. [Trust boundaries](SECURITY.md). |
+| What is simulated? | The starting S/3,000 credit, automated shops and fulfillment. The automated accounts submit verifiable Testnet deposits after the first confirmed shopper. **No real money or deliveries.** [Trust boundaries](SECURITY.md). |
 
 ## Run locally
 
-Use **Node.js 22.18+** with `node:sqlite`, npm, pnpm 10 and internet access for Testnet. Start both processes from the repository root in separate terminals. No API key or seed file is required.
-
-**Terminal 1 — API**
-
-```sh
-cd backend
-npm ci
-npm start
-```
-
-**Terminal 2 — browser app**
+Use **Node.js 22.18+**, pnpm 10 and internet access. By default the local frontend proxies to the [Dokploy demo](https://ofelta.arroz.dev), sharing its USDZ issuer, orders and Soroban instance. No API key or seed file is required.
 
 ```sh
 cd frontend
@@ -45,6 +35,8 @@ pnpm dev
 
 Open [the pitch](http://localhost:5173/PPT), [the landing page](http://localhost:5173/) or [the marketplace](http://localhost:5173/bodega/ofertas). Use `localhost` for passkeys. The browser’s primary language selects Spanish for `es` and all `es-*` locales, English otherwise. Use **ES / EN** in the landing header to choose a language for the marketplace and pitch. Prices remain in Peruvian soles.
 
+For an **isolated** local API, build the WASM in `contracts/ofelta-pooled/` with `cargo build --locked --release --target wasm32v1-none` after installing the Rust target. Run `npm ci && npm start` in `backend/`, then set `OFELTA_API_ORIGIN=http://127.0.0.1:8787` in `frontend/.env.local` before starting Vite. That API creates its own Testnet issuer and escrow if its SQLite volume is fresh.
+
 > **First run:** Creating a Testnet account or trustline can take time. A pending order is not a receipt. Check **My orders** before trying again. Keep `backend/data.sqlite` local: it contains test keys and order history.
 
 ## Deploy the Testnet demo on Dokploy
@@ -52,7 +44,7 @@ Open [the pitch](http://localhost:5173/PPT), [the landing page](http://localhost
 1. Create a **Docker Compose** application from this repository. Select `main` and set the Compose path to [`./compose.yaml`](compose.yaml).
 2. Set `PUBLIC_ORIGIN=https://ofelta.example.com` in the Compose environment, replacing the example with your exact public origin. Use HTTPS for passkeys. Redeploy after changing it.
 3. In **Domains**, route the hostname and path `/` to service **frontend**, container port **8080**, with HTTPS enabled. Traefik handles public ports. Leave **backend** private.
-4. Open `/api/health` on that domain and check for `"ok":true` and `"network":"testnet"`. Then open `/PPT` or `/bodega/ofertas`.
+4. Open `/api/health` on that domain and check for `"ok":true` and `"network":"testnet"`. Then open `/PPT` or `/bodega/ofertas`. `escrowContract` is populated after the first new Soroban round. Set `LOCAL_DEMO_ORIGIN` only if your local Vite origin differs from `http://localhost:5173`.
 
 Both services use only `expose`. [Nginx](frontend/nginx.conf) serves the SPA and proxies `/api/` to `backend:8787`. Keep one backend replica and retain the `ofelta-data` volume across redeploys. It holds SQLite history and Testnet keys at `/data/data.sqlite`. A fresh volume starts a separate demo with its own issuer; the local database is excluded from the image.
 
@@ -65,7 +57,7 @@ Both services use only `expose`. [Nginx](frontend/nginx.conf) serves the SPA and
 | `backend/` | `npm run test:testnet` | Isolated database, live Testnet transfers, duplicate handling, restart and refunds |
 | `contracts/ofelta-pooled/` | `cargo test --locked` | Native Soroban tests, including rollback and payout rules |
 
-See [testing and troubleshooting](docs/TESTING.md) for prerequisites and expected results. The contract toolchain is optional for the browser demo.
+See [testing and troubleshooting](docs/TESTING.md) for prerequisites and expected results. The contract toolchain is optional when using the hosted API.
 
 ## Project map
 

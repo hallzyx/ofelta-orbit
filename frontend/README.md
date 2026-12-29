@@ -2,7 +2,7 @@
 
 [Home](../README.md) / [Documentation](../docs/README.md) / Frontend
 
-The React app uses TypeScript, Vite and React Router. Start the [backend](../backend/README.md), then run `pnpm install --frozen-lockfile` and `pnpm dev` here. Use `http://localhost:5173`. By default [Vite](vite.config.ts) proxies `/api` and `/relayer`. Set `VITE_API_URL` only to override the API origin.
+The React app uses TypeScript, Vite and React Router. Run `pnpm install --frozen-lockfile` and `pnpm dev` here, then open `http://localhost:5173`. The default [Vite](vite.config.ts) proxy targets the Dokploy API for `/api`. Set `OFELTA_API_ORIGIN=http://127.0.0.1:8787` in `.env.local` before starting Vite to use an [isolated backend](../backend/README.md). `VITE_API_URL` is a separate frontend build-time override.
 
 ## Routes
 

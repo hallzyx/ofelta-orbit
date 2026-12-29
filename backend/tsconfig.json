@@ -3,6 +3,7 @@
     "strict": true,
     "target": "ES2022",
     "module": "NodeNext",
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true
   },

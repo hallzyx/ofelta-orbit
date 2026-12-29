@@ -243,11 +243,16 @@ export default function SalaPage() {
           </div>
           {order.payout && order.feeBps > 0 && (
             <details className="payout-detail">
-              <summary>{t("Cómo se repartió el pago")}</summary>
+              <summary>{order.escrow ? t("Cómo se repartió el pago del grupo") : t("Cómo se repartió el pago")}</summary>
               <p>{t("Distribuidora:")} {order.payout.vendor} USDZ</p>
               <p>Ofelta ({order.feeBps / 100} %): {order.payout.fee} USDZ</p>
               <p>{t("La comisión ya está incluida en tu pago.")}</p>
             </details>
+          )}
+          {order.escrow && (
+            <a className="proof" href={"https://stellar.expert/explorer/testnet/contract/" + order.escrow.contract} target="_blank" rel="noreferrer">
+              {t("Ver contrato en Stellar")} · #{order.escrow.order_id} ↗
+            </a>
           )}
           <Proof hash={order.hash} label={t("Ver reserva en Stellar Testnet")} />
           <Proof hash={order.closing} label={t("Ver cierre")} />
