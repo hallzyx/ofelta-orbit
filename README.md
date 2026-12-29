@@ -12,7 +12,7 @@
 
 ## What to review in two minutes
 
-New marketplace orders deposit test USDZ in Soroban and close automatically after their deadline. Each order room links to its contract and transaction receipts. The [original V2 verification record](docs/liquidacion-usdz-v2.md) is a separate historical smoke test.
+New marketplace orders deposit test USDZ in Soroban and close automatically after their deadline. The [live Dokploy verification](docs/TESTING.md#live-browser-verification-dokploy) links five deposits from five distinct accounts in the same oil order and records what was verified before closing. The [original V2 verification record](docs/liquidacion-usdz-v2.md) is a separate historical smoke test.
 
 | Question | Where to look |
 | --- | --- |

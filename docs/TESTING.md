@@ -2,6 +2,22 @@
 
 [Home](../README.md) / [Documentation](README.md) / Verification
 
+## Live browser verification (Dokploy)
+
+On December 29, 2026, a shopper used a passkey in the [public marketplace](https://ofelta.arroz.dev/bodega/ofertas) to reserve one S/41 case of sunflower oil. After that reservation was confirmed, four automated test shops joined. The room reached **5 of 5**. On-chain inspection confirmed five distinct Stellar addresses and five successful `commit_credit` transactions on [the Dokploy escrow](https://stellar.expert/explorer/testnet/contract/CCMYO374VB2C6AG7AIUZFCR3MVAZUWYZLANAQCVJD7YP22TACL4P7QB6), order **#1**.
+
+| Participant | Testnet account | Confirmed deposit |
+| --- | --- | --- |
+| Shopper (passkey checkout) | [`GA3XBR…EAFJ`](https://stellar.expert/explorer/testnet/account/GA3XBR26SJ7PRWH66W7WG63ISOJBDVDQHBLN4XMH2IDJGPMPOUNYEAFJ) | [11.7142857 USDZ](https://stellar.expert/explorer/testnet/tx/fd3191487acb22e9bc0c6dcfc62f4fdbcb550d3c1e21311b8df91cc0e960c938) |
+| Bodega Rosa (simulated) | [`GANBUK…VRI4`](https://stellar.expert/explorer/testnet/account/GANBUKH4LABA6LB6K3SLHI2EJ76A6DRYJTCKHOYCT564TTOXBFUYVRI4) | [11.7142857 USDZ](https://stellar.expert/explorer/testnet/tx/8ec1963b5ef7105c1a4082883cde41cce43e2a49c2a9a3d78f2425e11b8c6c02) |
+| Bodega El Sol (simulated) | [`GDLEIK…ZSJ6`](https://stellar.expert/explorer/testnet/account/GDLEIKX6VGSNFJTERO4SLAAFE3G7E2VY6QVZGPKORAXC5TM5MAZ7ZSJ6) | [11.7142857 USDZ](https://stellar.expert/explorer/testnet/tx/3fb35a2d081e6ca28353bb9dd47074439684c68686114aa40d13c37976a1e36a) |
+| Bodega Mary (simulated) | [`GDUB2X…X5PH`](https://stellar.expert/explorer/testnet/account/GDUB2XHGA5KM6W5CDFEONNW4YYWSXKDPUFFVWECDIO4IWPCK342BX5PH) | [11.7142857 USDZ](https://stellar.expert/explorer/testnet/tx/700d428605654a0d4f6e0c2fdd8daa532c050a40a31165ff1dbb3aee98bc55dc) |
+| Bodega Tito (simulated) | [`GAJKMC…FKJQ`](https://stellar.expert/explorer/testnet/account/GAJKMC4D3QMSCHEZB2MUSVAMSTVRWDKNXIP5TZOE47LCLB5PGLGHFKJQ) | [11.7142857 USDZ](https://stellar.expert/explorer/testnet/tx/4063a28edb13ec58bd24007f2e72fe1746736a996b6e586b1e4194e5c4f65299) |
+
+The contract records **five cases** and **58.5714285 USDZ** in test deposits. Each participant uses a separate **backend-managed Stellar account**. Friendbot provides test XLM when a new account needs to be activated. For each deposit, the issuer mints test USDZ to that shop’s account and the account transfers it to the escrow in the **same Soroban transaction**. Automated accounts are reused across rounds. The shopper’s passkey authorizes checkout; the backend-managed depositor is separate from the shopper’s passkey wallet.
+
+**Closing status at verification:** `Open`, with the minimum already reached. The backend is scheduled to invoke closing after December 31, 2026 at 13:47:43 Peru time (18:47:43 UTC). The live receipts above prove reservation and group formation. Automatic settlement and full refunds were separately verified in the [isolated Testnet integration](#local-checks) below.
+
 ## Local checks
 
 Run the [setup](../README.md#run-locally) first. Use each command block in its indicated directory.
