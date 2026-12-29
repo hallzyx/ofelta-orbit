@@ -2,8 +2,8 @@ export const TESTNET_RPC = "https://soroban-testnet.stellar.org";
 export const MAINNET_RPC = "https://soroban-mainnet.stellar.org";
 export const NETWORK_PASSPHRASE = "Test SDF Network ; September 2015";
 
-// OFELTA pooled-buying contract deployed on Stellar testnet by zkoster-admin
-// (the team identity). Deploy tx: https://stellar.expert/explorer/testnet/tx/ad20d0b67613cc0e78da5cef8c7987d8583b2b2a16bf9f7c264a632adf7496b6
+// Original USDC prototype. The generated client targets this contract interface;
+// the browser marketplace does not use it for checkout.
 export const OFELTA_CONTRACT_ID =
   import.meta.env.VITE_OFELTA_CONTRACT_ID ||
   "CA5FGHHQGDY6JAUVPKTQ3ETONAJU6YWMNQ7JF74GHDGFMXSKWUECIDDG";

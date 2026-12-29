@@ -1,8 +1,28 @@
-/** Use only the browser's primary language. Keep routes and signed payloads locale-independent. */
-export const language = /^es(?:-|$)/i.test(navigator.language) ? "es" : "en";
+type Language = "es" | "en";
+const languageKey = "ofelta-language";
+
+function preferredLanguage(): Language {
+  try {
+    const saved = localStorage.getItem(languageKey);
+    if (saved === "es" || saved === "en") return saved;
+  } catch {
+    // Detect the browser language if storage is blocked.
+  }
+  return /^es(?:-|$)/i.test(navigator.language) ? "es" : "en";
+}
+
+export const language = preferredLanguage();
 export const locale = language === "es" ? "es-PE" : "en-US";
 
+export function selectLanguage(next: Language) {
+  if (next === language) return;
+  localStorage.setItem(languageKey, next);
+  // Reinitialize module-level translations and document metadata together.
+  location.reload();
+}
+
 const english = {
+  "Idioma": "Language",
   "Aceite de girasol": "Sunflower oil",
   "Caja de 12 botellas de 1 L": "12 bottles, 1 L each",
   "Agua de 3 L": "3 L water",

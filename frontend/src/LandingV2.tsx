@@ -1,4 +1,4 @@
-import { t, artwork } from "./lib/i18n";
+import { t, artwork, language, selectLanguage } from "./lib/i18n";
 import { useState } from "react";
 import { ArrowRight, Boxes, CircleArrowDown, Minus, Plus, UsersRound, ShieldCheck, Store, TrendingDown } from "lucide-react";
 import Brand, { StellarBrand } from "./Brand";
@@ -103,7 +103,13 @@ export default function LandingV2({ goApp, login }: { goApp: () => void; login: 
           <a href="#ahorro">{t("Calcula tu ahorro")}</a>
           <a href="#preguntas">{t("Preguntas frecuentes")}</a>
         </nav>
-        <button className="login" onClick={login}><Store size={20} /> {t("Mi bodega")}</button>
+        <div className="lp-header-actions">
+          <div className="lp-language" role="group" aria-label={t("Idioma")}>
+            <button type="button" lang="es" aria-label="Español" aria-pressed={language === "es"} onClick={() => selectLanguage("es")}>ES</button>
+            <button type="button" lang="en" aria-label="English" aria-pressed={language === "en"} onClick={() => selectLanguage("en")}>EN</button>
+          </div>
+          <button className="login" onClick={login}><Store size={20} /> {t("Mi bodega")}</button>
+        </div>
       </header>
       <main id="contenido">
         <section className="lp-hero lp-width">

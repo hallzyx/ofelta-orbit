@@ -39,9 +39,10 @@ Replace `YOUR_TESTNET_ALIAS` with a configured, funded Testnet CLI identity. The
 ```sh
 ID=CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T
 stellar contract invoke --network testnet --id "$ID" --source-account YOUR_TESTNET_ALIAS --send=no -- policy
+stellar contract invoke --network testnet --id "$ID" --source-account YOUR_TESTNET_ALIAS --send=no -- get_order --order_id 1
 ```
 
-To inspect order 1 from the earlier settlement, use the original contract ID `CC3R5VQVHB7I4ENJZSSCM4XOEVNAKA65DIRIVGFLSHE5ST6LJ3AQSQAV` with `get_order --order_id 1`. The new instance did not inherit that order.
+Order 1 should return `Executed`. The [settlement record](../../docs/liquidacion-usdz-v2.md) links both USDZ transfers.
 
 For a new Testnet instance, supply the desired public operator and treasury addresses and an existing asset contract ID. The recipients need the correct trustlines. Verify these immutable arguments before signing.
 

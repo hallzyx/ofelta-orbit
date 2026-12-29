@@ -12,14 +12,14 @@
 
 ## What to review in two minutes
 
-The code was republished on December 28, 2026. The [new Soroban V2 Testnet instance](https://stellar.expert/explorer/testnet/contract/CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T) uses the same WASM and policy as the earlier deployment. The [verification record](docs/liquidacion-usdz-v2.md) identifies which instance produced the settlement receipt.
+The [Soroban V2 Testnet instance](https://stellar.expert/explorer/testnet/contract/CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T) settled a 1 USDZ test order. The [verification record](docs/liquidacion-usdz-v2.md) links the deployment, order, deposit and settlement on that instance.
 
 | Question | Where to look |
 | --- | --- |
 | Why build this? | [Five-slide pitch](frontend/src/pages/PitchPage.tsx) · [PRODUCE, August 2026](https://www.producempresarial.pe/wp-content/uploads/2026/09/PPT_-Bodegueros_2025_04.08.2026_rev.pdf) reports **403,412** formal shops in 2025. This is market context, not Ofelta adoption. |
 | What does a shopkeeper do? | [Browse offers](frontend/src/pages/OfertasPage.tsx), join an open round or start a group, reserve funds and follow the [order room](frontend/src/pages/SalaPage.tsx). |
 | What actually moves on Stellar? | [The server](backend/server.ts) issues test USDZ to a reserve account and signs **classic Stellar payments** at closing. [Testnet integration test](backend/integration.test.ts). |
-| What runs on Soroban? | [The separate Rust contract](contracts/ofelta-pooled/) escrows deposits, applies price tiers and splits proceeds. [Executed settlement](https://stellar.expert/explorer/testnet/tx/df0ac8aa8c23981ca0ec20268b6e20c95135715f2fb1e4ebfcd5160db50d0421). |
+| What runs on Soroban? | [The separate Rust contract](contracts/ofelta-pooled/) escrows deposits, applies price tiers and splits proceeds. [Executed settlement](https://stellar.expert/explorer/testnet/tx/bb96b2d5514739a3c9cef6ef85d908be3ad02e8b11a78cb54facfb5150fd34b2). |
 | How does Ofelta earn revenue? | On a successful new purchase, the distributor receives the final amount less a **1% commission**. No added buyer fee. No commission on refunds. |
 | What is simulated? | The starting S/3,000 credit, other shops joining and fulfillment. **No real money or deliveries.** The web demo does not call the V2 escrow. [Trust boundaries](SECURITY.md). |
 
@@ -43,7 +43,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [the pitch](http://localhost:5173/PPT), [the landing page](http://localhost:5173/) or [the marketplace](http://localhost:5173/bodega/ofertas). Use `localhost` for passkeys. The browser’s primary language selects Spanish for `es` and all `es-*` locales, English otherwise. Prices remain in Peruvian soles.
+Open [the pitch](http://localhost:5173/PPT), [the landing page](http://localhost:5173/) or [the marketplace](http://localhost:5173/bodega/ofertas). Use `localhost` for passkeys. The browser’s primary language selects Spanish for `es` and all `es-*` locales, English otherwise. Use **ES / EN** in the landing header to choose a language for the marketplace and pitch. Prices remain in Peruvian soles.
 
 > **First run:** Creating a Testnet account or trustline can take time. A pending order is not a receipt. Check **My orders** before trying again. Keep `backend/data.sqlite` local: it contains test keys and order history.
 

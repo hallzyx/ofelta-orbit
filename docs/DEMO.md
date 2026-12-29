@@ -2,7 +2,7 @@
 
 [Home](../README.md) / [Documentation](README.md) / Demo
 
-Start [both servers](../README.md#run-locally). Open [the pitch](http://localhost:5173/PPT). Choose your recording language by setting the browser's primary language and reloading the page.
+Start [both servers](../README.md#run-locally). Use **ES / EN** on the [landing page](http://localhost:5173/) to choose your recording language, then open [the pitch](http://localhost:5173/PPT). The choice persists across both pages.
 
 ## Opening pitch · about 48 seconds
 

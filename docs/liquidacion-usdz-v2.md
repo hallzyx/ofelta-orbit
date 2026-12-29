@@ -2,34 +2,29 @@
 
 [Home](../README.md) / [Documentation](README.md) / Settlement
 
-## December 28, 2026 redeployment
+## Verified settlement on Stellar Testnet
 
-| Evidence | Value |
-| --- | --- |
-| New contract | [`CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T`](https://stellar.expert/explorer/testnet/contract/CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T) |
-| Deployment transaction | [`cb5ab8be9cb791f200dbb78402e4bbfae44d91a935892f8d36c2a3fd531da036`](https://stellar.expert/explorer/testnet/tx/cb5ab8be9cb791f200dbb78402e4bbfae44d91a935892f8d36c2a3fd531da036) |
-| Confirmation | Ledger `6494290`, December 28, 2026 at 21:58:31 UTC |
+**Result:** On December 29, 2026, order 1 on the current V2 deployment reached `Executed`. One test participant deposited **1 USDZ**. Closing paid **0.99 USDZ to the distributor** and **0.01 USDZ to Ofelta** in the same transaction. This was a standalone contract smoke test; the web marketplace uses classic Stellar payments.
 
-A read-only `policy` invocation confirmed the same operator, treasury, USDZ asset and 100-basis-point fee as the original instance. The WASM hash is unchanged. This is a fresh instance; the earlier order and its receipt remain on the original contract.
-
-## Original settlement proof
-
-**Result:** Testnet order 1 executed with one participant and a one-shop threshold. A 10 USDZ deposit paid 9.90 USDZ to the distributor and 0.10 USDZ to Ofelta in the same transaction. This is a contract test, not a marketplace customer payment.
-
-[Deployment](https://stellar.expert/explorer/testnet/tx/1c39fa2006828c88c8c1ee8a6ec770a55953ef6dd01bc067f43dcbdb9e1bb12b) → [Create order](https://stellar.expert/explorer/testnet/tx/da512ac4cb70de50cb49c86f0aee82044f542ac6d51f7db5c5bdbce464bbe277) → [Deposit](https://stellar.expert/explorer/testnet/tx/9a17fed8e47fe0e4c59f3983650bae6bc6190d87ba153e5789c75279a38b3650) → [Close and split](https://stellar.expert/explorer/testnet/tx/df0ac8aa8c23981ca0ec20268b6e20c95135715f2fb1e4ebfcd5160db50d0421)
+| Network action | Transaction | Confirmed (UTC) | Ledger |
+| --- | --- | --- | --- |
+| Deploy V2 | [Deployment](https://stellar.expert/explorer/testnet/tx/cb5ab8be9cb791f200dbb78402e4bbfae44d91a935892f8d36c2a3fd531da036) | 2026-12-28 21:58:31 | 6494290 |
+| Create order with a one-shop minimum | [Create order](https://stellar.expert/explorer/testnet/tx/ad7f72251eb65a402a5c3a05cdc0d5f4b44f453b1ce61ba179953e8e9252ef5f) | 2026-12-29 17:53:06 | 6508625 |
+| Deposit 1 USDZ | [Commit](https://stellar.expert/explorer/testnet/tx/a58754df1e22c64505a23962f3414c180f9b31742cfc254f2d17566fa0ab56b3) | 2026-12-29 17:53:11 | 6508626 |
+| Close and split the payment | [Settlement](https://stellar.expert/explorer/testnet/tx/bb96b2d5514739a3c9cef6ef85d908be3ad02e8b11a78cb54facfb5150fd34b2) | 2026-12-29 17:53:46 | 6508633 |
 
 ## Deployment manifest
 
 | Public identifier | Testnet value |
 | --- | --- |
-| [Contract](https://stellar.expert/explorer/testnet/contract/CC3R5VQVHB7I4ENJZSSCM4XOEVNAKA65DIRIVGFLSHE5ST6LJ3AQSQAV) | `CC3R5VQVHB7I4ENJZSSCM4XOEVNAKA65DIRIVGFLSHE5ST6LJ3AQSQAV` |
+| [Contract](https://stellar.expert/explorer/testnet/contract/CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T) | `CCDELLETL34HTDKI3DWHJOE2X6XEHZND7HOO652OACQFIO2UMWDO6V5T` |
 | WASM SHA-256 | `b7427e1ad3b9b70a207b792bc0cd8677427a748738f174fe2285a3046ea0af33` |
 | USDZ issuer | `GAT3ZHKSNSIHPSWO4UWSVKBQA6PADP27KWBMFYPJBZNTDKZCWTVXPDV2` |
 | Stellar Asset Contract | `CAFVEUGCES3GCSWTLR6P2YKJ4LI3VQE3SFRTVFIA5Q2SW4XCUQBZUJIS` |
 | Operator | `GATDWJ4KQSPP2SRREX6ZEXDW5ATVNEEEUZN6AX2LIWMEFZQXJF6BURTP` |
 | Treasury | `GBRQ3DMXRSZ3KA54K2MVU6ZIRG5NAUQ6HAT6XO2WP5GXIKULN5NE6O7U` |
 
-The `payout` event fields are `(order_id, gross, net, fee)`. The recorded values were `(1, 100000000, 99000000, 1000000)` in seven-decimal atomic units. Cross-check the two token transfer events and the final `Executed` state.
+The `payout` event fields are `(order_id, gross, net, fee)`. The recorded values were `(1, 10000000, 9900000, 100000)` in seven-decimal atomic units. Cross-check the two token transfer events and the final `Executed` state.
 
 ## Fee and refund rules
 
