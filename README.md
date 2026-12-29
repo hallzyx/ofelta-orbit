@@ -35,7 +35,7 @@ pnpm dev
 
 Open [the pitch](http://localhost:5173/PPT), [the landing page](http://localhost:5173/) or [the marketplace](http://localhost:5173/bodega/ofertas). Use `localhost` for passkeys. The browser’s primary language selects Spanish for `es` and all `es-*` locales, English otherwise. Use **ES / EN** in the landing header to choose a language for the marketplace and pitch. Prices remain in Peruvian soles.
 
-For an **isolated** local API, build the WASM in `contracts/ofelta-pooled/` with `cargo build --locked --release --target wasm32v1-none` after installing the Rust target. Run `npm ci && npm start` in `backend/`, then set `OFELTA_API_ORIGIN=http://127.0.0.1:8787` in `frontend/.env.local` before starting Vite. That API creates its own Testnet issuer and escrow if its SQLite volume is fresh.
+For an **isolated** local API, use the checked-in, verified WASM. Run `npm ci && npm start` in `backend/`, then set `OFELTA_API_ORIGIN=http://127.0.0.1:8787` in `frontend/.env.local` before starting Vite. That API creates its own Testnet issuer and escrow if its SQLite volume is fresh.
 
 > **First run:** Creating a Testnet account or trustline can take time. A pending order is not a receipt. Check **My orders** before trying again. Keep `backend/data.sqlite` local: it contains test keys and order history.
 
@@ -57,7 +57,7 @@ Both services use only `expose`. [Nginx](frontend/nginx.conf) serves the SPA and
 | `backend/` | `npm run test:testnet` | Isolated database, live Testnet transfers, duplicate handling, restart and refunds |
 | `contracts/ofelta-pooled/` | `cargo test --locked` | Native Soroban tests, including rollback and payout rules |
 
-See [testing and troubleshooting](docs/TESTING.md) for prerequisites and expected results. The contract toolchain is optional when using the hosted API.
+See [testing and troubleshooting](docs/TESTING.md) for prerequisites and expected results. The contract toolchain is needed only to modify or rebuild the escrow.
 
 ## Project map
 

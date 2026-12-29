@@ -1,0 +1,6 @@
+*
+!package.json
+!package-lock.json
+!server.ts
+!escrow.ts
+!escrow.wasm

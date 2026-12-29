@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS escrow_rounds (
 
   async function instance(issuer: Keypair, treasury: Keypair, asset: Asset) {
     const wasm = readFileSync(process.env.OFELTA_ESCROW_WASM ||
-      new URL("../contracts/ofelta-pooled/target/wasm32v1-none/release/ofelta_pooled.wasm", import.meta.url));
+      new URL("./escrow.wasm", import.meta.url));
     const wasmHash = createHash("sha256").update(wasm).digest();
     const id = wasmHash.toString("hex");
     const token = asset.contractId(network);

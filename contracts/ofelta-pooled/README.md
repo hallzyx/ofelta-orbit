@@ -16,7 +16,7 @@ cargo test --locked
 stellar contract build --optimize=false
 ```
 
-Artifact: `target/wasm32v1-none/release/ofelta_pooled.wasm`. Native tests use the SDK's in-memory environment. They do not require a funded account.
+Artifact: `target/wasm32v1-none/release/ofelta_pooled.wasm`. The marketplace image ships the tested copy at `backend/escrow.wasm` (SHA-256 `3e859cf352203baab5d36f1c314b0a5ea89967005f9f153bbbf6cd44d1c7bf45`), matching the [verified integration instance](../../docs/TESTING.md). When changing the Rust contract, build with `cargo build --locked --release --target wasm32v1-none`, repeat the Testnet checks, and replace that copy. Native tests use the SDK's in-memory environment. They do not require a funded account.
 
 ## Interface
 
