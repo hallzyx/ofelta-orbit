@@ -1,6 +1,6 @@
 import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { createHash, createPublicKey, verify } from "node:crypto";
+import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
 import {
   Asset,
   Keypair,
@@ -102,11 +102,13 @@ type Offer = {
   price_pen: number;
   target: number;
   baseline: number;
+  materialized: number;
   deadline_ts: number;
 };
 type Order = {
   id: string;
   owner: string;
+  signer: string;
   offer_id: number;
   name: string;
   units: number;
@@ -199,7 +201,7 @@ function summary(o: Offer) {
   )!;
   const joinedCount = Math.min(
     o.target,
-    Math.max(o.baseline, baseline) + others,
+    (o.materialized || others ? baseline : o.baseline) + others,
   );
   return { ...o, joinedCount, remaining: o.target - joinedCount };
 }
@@ -241,29 +243,46 @@ function pendingCount(id: number) {
     id,
   )!.n;
 }
-function simulate(o: Offer, kind: string, i: number, at: number) {
-  run(
-    "INSERT OR IGNORE INTO participants(offer_id,wallet_pub,name,kind,created_at) VALUES(?,?,?,?,?)",
+const demoPrefix = "demo:";
+function queueDemo(o: Offer, at: number) {
+  const active = new Set(all<{ signer: string }>(
+    "SELECT signer FROM purchases WHERE offer_id=? AND owner LIKE 'demo:%' AND state!='failed'",
     o.id,
-    `demo-${o.id}-${i}`,
-    NAMES[(o.id + i) % NAMES.length],
-    kind,
+  ).map(({ signer }) => signer));
+  const slot = NAMES.findIndex((_, i) => !active.has(demoPrefix + i));
+  if (slot < 0) return;
+  run(
+    `INSERT INTO purchases(id,owner,signer,offer_id,name,units,total,state,created,pen_per_usdz,fee_bps)
+     VALUES(?,?,?,?,?,1,?,'pending',?,?,?)`,
+    randomUUID(),
+    demoPrefix + slot,
+    demoPrefix + slot,
+    o.id,
+    NAMES[slot],
+    o.price_pen,
     at,
+    PEN_PER_USDZ,
+    FEE_BPS,
   );
 }
-function confirm(order: Order, hash: string) {
+function confirm(order: Order, hash: string, demoWallet?: Keypair) {
   const o = offer(order.offer_id)!,
     at = now();
-  for (let i = 0; i < o.baseline; i++)
-    simulate(o, "baseline", i, at - o.baseline + i);
+  const kind = demoWallet
+    ? Number(order.signer.slice(demoPrefix.length)) < o.baseline
+      ? "baseline"
+      : "trickle"
+    : "real";
   run(
-    "INSERT INTO participants(offer_id,wallet_pub,name,units,amount_usdz,tx_hash,es_real,kind,created_at) VALUES(?,?,?,?,?,?,1,'real',?)",
+    "INSERT INTO participants(offer_id,wallet_pub,name,units,amount_usdz,tx_hash,es_real,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
     o.id,
-    order.id,
+    demoWallet?.publicKey() ?? order.id,
     order.name,
     order.units,
     Number(amount(order)),
     hash,
+    demoWallet ? 0 : 1,
+    kind,
     at,
   );
   run(
@@ -271,29 +290,38 @@ function confirm(order: Order, hash: string) {
     at,
     order.id,
   );
+  if (!demoWallet && !o.materialized) {
+    run("UPDATE offers SET materialized=1 WHERE id=?", o.id);
+    const baseline = one<{ n: number }>(
+      "SELECT count(*) n FROM participants WHERE offer_id=? AND kind='baseline'",
+      o.id,
+    )!.n;
+    for (let i = baseline; i < o.baseline && summary(offer(o.id)!).remaining > pendingCount(o.id); i++)
+      queueDemo(o, at);
+  }
 }
 function tick() {
   const rows = all<{ offer_id: number; first: number }>(
-    "SELECT offer_id,min(paid) AS first FROM purchases WHERE state='held' GROUP BY offer_id",
+    "SELECT offer_id,min(paid) AS first FROM purchases WHERE state='held' AND owner NOT LIKE 'demo:%' GROUP BY offer_id",
   );
   for (const { offer_id, first } of rows) {
     const o = offer(offer_id)!;
-    if (o.deadline_ts <= now()) continue;
+    if (o.deadline_ts <= now() + 10000) continue;
     const slots = summary(o).remaining - pendingCount(o.id);
     if (slots <= 0) continue;
-    const n = one<{ n: number }>(
-      "SELECT count(*) n FROM participants WHERE kind='trickle' AND offer_id=?",
+    const { n } = one<{ n: number }>(
+      "SELECT count(*) n FROM purchases WHERE owner LIKE 'demo:%' AND offer_id=?",
       o.id,
-    )!.n;
-    const at = first + 6000 + n * 1000;
-    if (now() >= at) simulate(o, "trickle", o.baseline + n, at);
+    )!;
+    const at = first + 6000 + Math.max(0, n - o.baseline) * 1000;
+    if (now() >= at) queueDemo(o, now());
   }
   catalog();
 }
 function view(order: Order) {
   const o = summary(offer(order.offer_id)!);
-  const participants = all<{ name: string; kind: string; mine: number }>(
-    "SELECT name,kind,wallet_pub=? AS mine FROM participants WHERE offer_id=? ORDER BY created_at,id",
+  const participants = all<{ name: string; kind: string; mine: number; hash: string | null }>(
+    "SELECT name,kind,wallet_pub=? AS mine,CASE WHEN kind!='real' THEN tx_hash END AS hash FROM participants WHERE offer_id=? ORDER BY created_at,id",
     order.id,
     o.id,
   );
@@ -340,7 +368,7 @@ function account(owner: string) {
 }
 
 // Custodia de hackathon: un emisor, una caja de reservas y una distribuidora.
-// Solo la parte confirmada por la persona se financia. Las demás plazas son ilustrativas.
+// Las cuentas automáticas se guardan en el mismo volumen y se reutilizan por plaza.
 function getKey(role: string) {
   const record = one<{ v: string }>("SELECT v FROM meta WHERE k=?", role);
   if (record) return Keypair.fromSecret(record.v);
@@ -377,7 +405,10 @@ async function processOrder(order: Order) {
   const treasury =
     !reserving && full && order.fee_bps ? getKey("treasury_secret") : null;
   const asset = new Asset("USDZ", issuer.publicKey());
-  const source = reserving ? issuer : vault;
+  const demoWallet = reserving && order.owner.startsWith(demoPrefix)
+    ? getKey(order.signer)
+    : undefined;
+  const source = reserving ? demoWallet ?? issuer : vault;
   let hash = reserving ? order.hash : order.closing;
   let envelope = order.envelope;
   if (!envelope) {
@@ -389,7 +420,7 @@ async function processOrder(order: Order) {
       return;
     }
     const required =
-      reserving || !full ? [issuer, vault] : [vault, vendor, treasury];
+      reserving || !full ? [issuer, vault, demoWallet] : [vault, vendor, treasury];
     for (const kp of required) {
       if (!kp || ready.has(kp.publicKey())) continue;
       const url =
@@ -440,7 +471,14 @@ async function processOrder(order: Order) {
       fee: "10000",
       networkPassphrase: Networks.TESTNET,
     }).addMemo(Memo.text("OF-" + order.id.slice(0, 20)));
-    if (reserving || !full) {
+    if (demoWallet) {
+      // Issue and reserve the test user's funds atomically; no intermediate balance remains.
+      builder.addOperation(Operation.payment({
+        source: issuer.publicKey(), destination: demoWallet.publicKey(), asset,
+        amount: amount(order),
+      }));
+      builder.addOperation(transfer(vault, amount(order)));
+    } else if (reserving || !full) {
       builder.addOperation(transfer(reserving ? vault : issuer, amount(order)));
     } else {
       const { vendor: net, fee } = split(order);
@@ -453,6 +491,7 @@ async function processOrder(order: Order) {
     }
     const tx = builder.setTimebounds(0, expires).build();
     tx.sign(source);
+    if (demoWallet) tx.sign(issuer);
     hash = tx.hash().toString("hex");
     envelope = tx.toXDR();
     run(
@@ -467,7 +506,7 @@ async function processOrder(order: Order) {
   const result = await rpc.getTransaction(hash);
   if (result.status === "SUCCESS") {
     atomic(() => {
-      if (reserving) confirm(order, hash);
+      if (reserving) confirm(order, hash, demoWallet);
       else
         run(
           "UPDATE purchases SET state=?,envelope=NULL WHERE id=?",

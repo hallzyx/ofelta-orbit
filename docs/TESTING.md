@@ -22,7 +22,9 @@ npm run lint
 npm run test:testnet
 ```
 
-The [integration test](../backend/integration.test.ts) starts a separate API on port 18787 with temporary SQLite storage. It needs Node 22.18+, internet access, Friendbot, Stellar RPC and Horizon. It exercises expired rounds, duplicate submissions, signature validation, purchase ownership, server restart, payout and full refund. It checks both recipients and amounts from Horizon. It does not run the Soroban contract.
+The [integration test](../backend/integration.test.ts) starts a separate API on port 18787 with temporary SQLite storage. It needs Node 22.18+, internet access, Friendbot, Stellar RPC and Horizon. It exercises expired rounds, duplicate submissions, signature validation, purchase ownership, server restart, payout and full refund. It checks payout recipients and amounts, individual automated deposits, and reuse of a funded test account in a different round after a restart, against Horizon. It does not run the Soroban contract.
+
+For a completed sunflower-oil round, inspect the four automated deposits: [shop 1](https://stellar.expert/explorer/testnet/tx/70ace7c21fbfd92c93061fd7b89246b4c21a8b4f12f95df875ec150c975351a2) · [shop 2](https://stellar.expert/explorer/testnet/tx/534e294c791d59296cb72da961e02420729b60892da4e7246df9dcc7d487f856) · [shop 3](https://stellar.expert/explorer/testnet/tx/16873fdea5cc39892ce2d92c09b2affaf38250961f61806d0899e6c713ae0a93) · [shop 4](https://stellar.expert/explorer/testnet/tx/abdbc73d3e7e299b512e4e0d3cc298e1be4c31ef75b21740f0f69273d7740012). Each shows 11.7142857 test USDZ moving from a different demo account to the same reserve. These are classic Stellar payments from the web integration test; the [Soroban test order](liquidacion-usdz-v2.md) is separate.
 
 ```sh
 # contracts/ofelta-pooled/

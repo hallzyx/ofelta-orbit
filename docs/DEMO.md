@@ -22,10 +22,10 @@ Use **← / →**, **Space**, **Home**, **End**, touch swipes or the on-screen c
 
 **Start a group.** Return to offers → **Start a group** → select water → reserve one pack for S/31. The personal group starts with your shop and lasts 72 hours. With both orders held, **My account** shows S/113 reserved and S/2,887 available. Both purchases appear in **My orders**; only the second appears in **My groups**.
 
-| Catalog example | Starting shops | Target | Regular / group | Duration |
+| Catalog example | Preview starter shops | Target | Regular / group | Duration |
 | --- | ---: | ---: | ---: | ---: |
 | Sunflower oil · 12 bottles | 3 | 5 | S/52 → S/41 | 48 h |
 | Water · 6 bottles | 7 | 10 | S/38 → S/31 | 96 h |
 | Canned fish · 24 cans | 2 | 8 | S/64 → S/52 | 30 h |
 
-**Explain the timing.** The other shops are simulated. A full room is not a payout. The old round remains in history while a new one appears in the marketplace. For a closing example during a short presentation, show the [separate Soroban receipt](liquidacion-usdz-v2.md) or run the [isolated backend test](TESTING.md). Do not change the demo database to speed up the clock.
+**Explain the timing.** Automated shops use reusable Testnet accounts. The first confirmed shopper starts their deposits; a new deployment may take longer while the accounts and trustlines are set up. Open **View test contributions on Stellar** in the room for the individual receipts. A full room is not a payout. The old round remains in history while a new one appears in the marketplace. For a closing example during a short presentation, show the [separate Soroban receipt](liquidacion-usdz-v2.md) or run the [isolated backend test](TESTING.md). Do not change the demo database to speed up the clock.

@@ -37,5 +37,6 @@ The server recomputes `total = units × price_pen`. The challenge is SHA-256 ove
 
 - `total` is in PEN; `amountUsdz` is a decimal string. `penPerUsdz` and `feeBps` are the terms for that purchase.
 - `hash` identifies a confirmed reservation. `closing` identifies a confirmed settlement or refund. `payout` is populated only after successful settlement and includes `vendor` and `fee` in USDZ.
+- `participants[].hash` links a confirmed automated Testnet deposit. It is `null` for human entries and older illustrated entries; the current shopper’s own receipt is in the top-level `hash`.
 - A successful HTTP request does not imply network finality. Refresh the order until its state changes. [Order state diagram](../ARCHITECTURE.md#browser-to-receipt).
 - Error bodies contain `error`. The frontend translates known server messages. `401` indicates missing credentials, `403` a disallowed origin, `404` an unavailable resource, `409` a rejected order, and `500` an unexpected failure. Check history after a timeout before creating another request.

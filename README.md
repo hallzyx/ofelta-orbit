@@ -21,7 +21,7 @@ The [Soroban V2 Testnet instance](https://stellar.expert/explorer/testnet/contra
 | What actually moves on Stellar? | [The server](backend/server.ts) issues test USDZ to a reserve account and signs **classic Stellar payments** at closing. [Testnet integration test](backend/integration.test.ts). |
 | What runs on Soroban? | [The separate Rust contract](contracts/ofelta-pooled/) escrows deposits, applies price tiers and splits proceeds. [Executed settlement](https://stellar.expert/explorer/testnet/tx/bb96b2d5514739a3c9cef6ef85d908be3ad02e8b11a78cb54facfb5150fd34b2). |
 | How does Ofelta earn revenue? | On a successful new purchase, the distributor receives the final amount less a **1% commission**. No added buyer fee. No commission on refunds. |
-| What is simulated? | The starting S/3,000 credit, other shops joining and fulfillment. **No real money or deliveries.** The web demo does not call the V2 escrow. [Trust boundaries](SECURITY.md). |
+| What is simulated? | The starting S/3,000 credit, automated shops and fulfillment. The automated accounts submit verifiable Testnet deposits after the first confirmed shopper. **No real money or deliveries.** The web demo does not call the V2 escrow. [Trust boundaries](SECURITY.md). |
 
 ## Run locally
 

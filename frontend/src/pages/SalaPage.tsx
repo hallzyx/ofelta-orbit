@@ -102,6 +102,7 @@ export default function SalaPage() {
     refunded = order.state === "refunded",
     settled = order.state === "settled";
   const last = order.participants.at(-1);
+  const demoPayments = order.participants.filter((person) => person.hash);
   return (
     <section className="flow">
       <Link
@@ -161,13 +162,23 @@ export default function SalaPage() {
             })}
           </div>
           <div className="notice" role="status">
-            {last?.kind === "trickle"
+            {last && last.kind !== "real"
               ? t("{0} se sumó al grupo{1}", last.name, done ? t(". ¡Grupo completo!") : ".")
               : t("Tu reserva está confirmada.")}
           </div>
           <p className="note">
-            {t("Las llegadas automáticas son simuladas. No representan pagos de otras bodegas.")}
+            {t("Las bodegas automáticas son simuladas. Sus aportes confirmados usan USDZ de prueba.")}
           </p>
+          {demoPayments.length > 0 && (
+            <details className="payout-detail">
+              <summary>{t("Ver aportes de prueba en Stellar")}</summary>
+              <ul>
+                {demoPayments.map((person) => (
+                  <li key={person.hash}><Proof hash={person.hash} label={person.name} /></li>
+                ))}
+              </ul>
+            </details>
+          )}
           <Link className="pay" to="/bodega/ofertas">
             {t("Seguir viendo ofertas")}
           </Link>

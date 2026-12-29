@@ -35,7 +35,7 @@ export interface Order {
   state: "pending" | "held" | "settled" | "refunded" | "failed";
   hash: string | null;
   closing: string | null;
-  participants: { name: string; kind: string; mine: number }[];
+  participants: { name: string; kind: string; mine: number; hash: string | null }[];
 }
 export interface Account {
   initial: number;

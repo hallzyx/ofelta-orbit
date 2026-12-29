@@ -12,7 +12,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 
 test(
   "Rondas, reservas, recuperación y cierre en Stellar Testnet",
-  { timeout: 210000 },
+  { timeout: 315000 },
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "ofelta-test-"));
     const filename = join(dir, "isolated.sqlite");
@@ -98,6 +98,7 @@ test(
     }
     assert.equal(ids.size, 12);
     const current = await oil();
+    assert.equal(db.prepare("SELECT count(*) AS n FROM purchases WHERE owner LIKE 'demo:%'").get()?.n, 0);
     const first = sign(current.id);
     assert.equal((await post({ ...first, units: 2 })).status, 409);
     assert.equal((await post(sign(1))).status, 409);
@@ -105,10 +106,10 @@ test(
     assert.equal((await post(first)).status, 200);
     assert.equal((await post(sign(current.id))).status, 409);
     assert.equal((await api("account")).reserved, 41);
-    async function waitFor(id: string, state: string) {
+    async function waitFor(id: string, state: string, ready = (_order: Awaited<ReturnType<typeof api>>) => true) {
       for (let n = 0; n < 125; n++) {
         const order = await api("orders/" + id);
-        if (order.state === state) return order;
+        if (order.state === state && ready(order)) return order;
         assert.notEqual(order.state, "failed");
         await delay(1000);
       }
@@ -118,9 +119,19 @@ test(
     assert.ok(reserved.hash);
     assert.equal(reserved.amountUsdz, "11.7142857");
     assert.equal(reserved.penPerUsdz, 3.5);
+    const complete = await waitFor(first.id, "held", (o) => o.offer.remaining === 0);
+    const demoHashes = (order: typeof complete): string[] =>
+      order.participants.flatMap(({ hash }: { hash: string | null }) => hash ? [hash] : []);
+    const deposits = demoHashes(complete);
+    assert.equal(deposits.length, 4);
+    assert.equal(new Set(deposits).size, 4);
+    assert.ok(deposits.every((hash) => hash !== complete.hash));
+    await stop();
+    child = await start();
+    assert.deepEqual(demoHashes(await api("orders/" + first.id)), deposits);
     const second = sign((await oil()).id, true);
     assert.equal((await post(second)).status, 200);
-    const personal = await waitFor(second.id, "held");
+    const personal = await waitFor(second.id, "held", (o) => demoHashes(o).length > 0);
     db.prepare("UPDATE offers SET deadline_ts=? WHERE id=?").run(
       Date.now() - 1,
       personal.offer.id,
@@ -143,20 +154,24 @@ test(
       vendor: "11.5971429",
       fee: "0.1171428",
     });
-    const payments = async (hash: string) => {
+    const operations = async (hash: string) => {
       const result = await fetch(
         "https://horizon-testnet.stellar.org/transactions/" +
           hash +
           "/operations",
       );
       assert.ok(result.ok);
-      return (await result.json())._embedded.records.map(
-        (op: { amount: string; to: string; asset_code: string }) => {
+      return (await result.json())._embedded.records as {
+        amount: string; from: string; to: string; asset_code: string
+      }[];
+    };
+    const payments = async (hash: string) =>
+      (await operations(hash)).map(
+        (op) => {
           assert.equal(op.asset_code, "USDZ");
           return [op.to, op.amount];
         },
       );
-    };
     function recipient(role: string) {
       const row = db.prepare("SELECT v FROM meta WHERE k=?").get(role) as {
         v: string;
@@ -170,6 +185,20 @@ test(
     assert.deepEqual(await payments(refund.closing), [
       [recipient("issuer_secret"), "11.7142857"],
     ]);
+    async function demoAccount(hash: string) {
+      const [issue, reserve] = await operations(hash);
+      assert.equal(issue.from, recipient("issuer_secret"));
+      assert.equal(issue.to, reserve.from);
+      assert.equal(reserve.to, recipient("reserve_secret"));
+      assert.equal(reserve.amount, "11.7142857");
+      return reserve.from;
+    }
+    const participants = await Promise.all(deposits.map(demoAccount));
+    assert.equal(new Set(participants).size, 4);
+    const reused = demoHashes(personal)[0];
+    assert.ok(participants.includes(await demoAccount(reused)));
+    console.log("Testnet demo deposit receipts:", deposits.join(", "));
+    console.log("Testnet deposit from a reused demo account:", reused);
     const account = await api("account");
     assert.equal(account.orders.length, 2);
     assert.equal(account.available, 2959);

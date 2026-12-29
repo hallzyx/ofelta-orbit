@@ -16,7 +16,7 @@
 
 - Keep `backend/data.sqlite`, its journal files, environment overrides and signing keys out of source control, recordings and issue reports.
 - Use dedicated Testnet accounts. Do not use a mainnet seed. The local service rejects production mode.
-- Avoid treating the illustrated group count as evidence of independent deposits. Only the [V2 transaction record](docs/liquidacion-usdz-v2.md) proves the separate escrow example.
+- The catalog’s starter count is a preview. Links in a room verify executed Testnet deposits from server-controlled accounts; they do not show independent customer payments. The [V2 transaction record](docs/liquidacion-usdz-v2.md) proves a separate Soroban escrow example.
 
 ## Review and disclosure
 
