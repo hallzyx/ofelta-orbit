@@ -2,6 +2,20 @@
 
 [Home](../README.md) / [Documentation](README.md) / Verification
 
+## Live supplier lot verification
+
+The [public API](https://ofelta.arroz.dev/api/health) reports [`CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU`](https://stellar.expert/explorer/testnet/contract/CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU) for the live supplier-lot deployment. The on-chain WASM matches `backend/escrow.wasm`.
+
+On December 30, 2026 (UTC), [canned-fish order #1 was created](https://stellar.expert/explorer/testnet/tx/05d130e9171fa90d17720de4e0c8418101c4de4b91eba23191e719e61f2ee27b). The contract’s `get_unit_target(1)` returned **5** and `get_order(1)` returned **5 cases from 3 distinct accounts**.
+
+| Deposit | Cases | Testnet receipt |
+| --- | ---: | --- |
+| Buyer | 3 | [Confirmed](https://stellar.expert/explorer/testnet/tx/c5d40d8335d624aac5974f9eae53798576648c71b9f1af2b60a6ff3048eb00f2) |
+| Demo shop 1 | 1 | [Confirmed](https://stellar.expert/explorer/testnet/tx/c172641da3eea2f3e00f69e57f41ea61436e6d00b1990f0f68eca3b27e823d71) |
+| Demo shop 2 | 1 | [Confirmed](https://stellar.expert/explorer/testnet/tx/2c29da60f3f6a72d2d24366e4e0943d992ea0136479d2a3e96f7724455086f65) |
+
+The order was `Open` when verified. These receipts show that the live order met its unit target, while the [isolated integration test](#local-checks) shows automatic settlement and refund.
+
 ## Live browser verification (Dokploy)
 
 On December 29, 2026, a shopper used a passkey in the [public marketplace](https://ofelta.arroz.dev/bodega/ofertas) to reserve one S/41 case of sunflower oil. After that reservation was confirmed, four automated test shops joined. The room reached **5 of 5**. On-chain inspection confirmed five distinct Stellar addresses and five successful `commit_credit` transactions on [the Dokploy escrow](https://stellar.expert/explorer/testnet/contract/CCMYO374VB2C6AG7AIUZFCR3MVAZUWYZLANAQCVJD7YP22TACL4P7QB6), order **#1**.
