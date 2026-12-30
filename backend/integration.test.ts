@@ -57,7 +57,7 @@ test(
         headers,
         body: JSON.stringify(payload),
       });
-    const sign = (source: number, personal = false) => {
+    const sign = (source: number, personal = false, units = 1) => {
       const id = randomUUID(),
         name = "Bodega QA",
         timestamp = Date.now();
@@ -68,8 +68,8 @@ test(
         id,
         source,
         personal,
-        1,
-        41,
+        units,
+        41 * units,
         name,
         timestamp,
       ]);
@@ -78,7 +78,7 @@ test(
         name,
         source,
         personal,
-        units: 1,
+        units,
         timestamp,
         signer: signer.publicKey(),
         signature: signer
@@ -93,22 +93,25 @@ test(
     const ids = new Set<number>();
     for (let i = 0; i < 12; i++) {
       const o = await oil();
-      assert.equal(o.remaining, 2);
+      assert.equal(o.remaining, 10);
       ids.add(o.id);
       db.prepare("UPDATE offers SET deadline_ts=1 WHERE id=?").run(o.id);
     }
     assert.equal(ids.size, 12);
     const current = await oil();
     assert.equal(db.prepare("SELECT count(*) AS n FROM purchases WHERE owner LIKE 'demo:%'").get()?.n, 0);
-    db.prepare("UPDATE offers SET target=2,baseline=1,deadline_ts=? WHERE id=?")
-      .run(Date.now() + 145000, current.id);
-    const first = sign(current.id);
-    assert.equal((await post({ ...first, units: 2 })).status, 409);
+    const lots = (await api("offers")).offers.map((offer: { goal_units: number }) => offer.goal_units);
+    assert.deepEqual(lots, [10, 20, 5]);
+    db.prepare("UPDATE offers SET deadline_ts=? WHERE id=?")
+      .run(Date.now() + 165000, current.id);
+    assert.equal((await post(sign(current.id, false, 11))).status, 409);
+    const first = sign(current.id, false, 4);
+    assert.equal((await post({ ...first, units: 5 })).status, 409);
     assert.equal((await post(sign(1))).status, 409);
     assert.equal((await post(first)).status, 200);
     assert.equal((await post(first)).status, 200);
     assert.equal((await post(sign(current.id))).status, 409);
-    assert.equal((await api("account")).reserved, 41);
+    assert.equal((await api("account")).reserved, 164);
     async function waitFor(id: string, state: string, ready = (_order: Awaited<ReturnType<typeof api>>) => true) {
       for (let n = 0; n < 195; n++) {
         const order = await api("orders/" + id);
@@ -120,13 +123,15 @@ test(
     }
     const reserved = await waitFor(first.id, "held");
     assert.ok(reserved.hash);
-    assert.equal(reserved.amountUsdz, "11.7142857");
+    assert.equal(reserved.amountUsdz, "46.8571428");
     assert.equal(reserved.penPerUsdz, 3.5);
     const complete = await waitFor(first.id, "held", (o) => o.offer.remaining === 0);
     const demoHashes = (order: typeof complete): string[] =>
       order.participants.flatMap(({ hash }: { hash: string | null }) => hash ? [hash] : []);
     const deposits = demoHashes(complete);
-    assert.equal(deposits.length, 1);
+    assert.equal(deposits.length, 3);
+    assert.equal(complete.offer.joinedCount, 4);
+    assert.equal(complete.offer.committedUnits, 10);
     assert.ok(deposits.every((hash) => hash !== complete.hash));
     await stop();
     child = await start();
@@ -134,7 +139,7 @@ test(
     db.exec(`
       CREATE TRIGGER shortened_personal_test_round AFTER INSERT ON offers
       WHEN NEW.kind='colecta' BEGIN
-        UPDATE offers SET target=10, deadline_ts=NEW.created_at+55000 WHERE id=NEW.id;
+        UPDATE offers SET goal_units=20, deadline_ts=NEW.created_at+38000 WHERE id=NEW.id;
       END;
     `);
     const second = sign((await oil()).id, true);
@@ -150,7 +155,7 @@ test(
     const settled = await waitFor(first.id, "settled");
     assert.ok(refund.closing && settled.closing);
     assert.equal(refund.payout, null);
-    assert.deepEqual(settled.payout, { vendor: "23.1942857", fee: "0.2342857" });
+    assert.deepEqual(settled.payout, { vendor: "115.9714285", fee: "1.1714285" });
     assert.equal(settled.escrow.contract, refund.escrow.contract);
     assert.notEqual(settled.escrow.order_id, refund.escrow.order_id);
     const rpc = new Server("https://soroban-testnet.stellar.org");
@@ -171,17 +176,19 @@ test(
     assert.notEqual(firstDemo[1], buyer[1]);
     assert.equal(firstDemo[1], reused[1]);
     assert.equal(String(reused[0]), refund.escrow.order_id);
-    assert.deepEqual(await event(settled.closing, "payout"), [buyer[0], 234285714n, 231942857n, 2342857n]);
+    assert.equal(buyer[2], 4);
+    assert.equal(firstDemo[2], 2);
+    assert.deepEqual(await event(settled.closing, "payout"), [buyer[0], 1171428570n, 1159714285n, 11714285n]);
     assert.deepEqual((await event(refund.closing, "close_order")).at(-1), ["Refunded"]);
     console.log("Soroban receipts:", JSON.stringify({
-      escrow: settled.escrow, buyer: reserved.hash, demo: deposits[0],
+      escrow: settled.escrow, buyer: reserved.hash, demos: deposits,
       settlement: settled.closing, reused: demoHashes(personal)[0], refund: refund.closing,
     }));
     const account = await api("account");
     assert.equal(account.orders.length, 2);
-    assert.equal(account.available, 2959);
+    assert.equal(account.available, 2836);
     assert.equal(account.reserved, 0);
-    assert.equal(account.spent, 41);
+    assert.equal(account.spent, 164);
     assert.equal(
       (
         await fetch(base + "orders/" + first.id, {

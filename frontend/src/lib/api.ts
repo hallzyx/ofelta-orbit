@@ -20,6 +20,10 @@ export interface Offer {
   deadline_ts: number;
   joinedCount: number;
   remaining: number;
+  goal_units: number;
+  committedUnits: number;
+  availableUnits: number;
+  supplierLot: number;
 }
 export interface Order {
   id: string;
@@ -159,6 +163,17 @@ export async function checkout(
   onSend();
   return request<Order>("checkout", auth, { ...payload, ...proof });
 }
+export function lotQuantity(offer: Offer, count: number) {
+  const unit = offer.unit_label.includes("pack") ? "pack" : t("caja");
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+export function offerProgress(offer: Offer) {
+  return offer.goal_units
+    ? { value: offer.committedUnits, max: offer.goal_units, label: t("{0} de {1}", offer.committedUnits, lotQuantity(offer, offer.goal_units)) }
+    : { value: offer.joinedCount, max: offer.target, label: t("{0} de {1} bodegas", offer.joinedCount, offer.target) };
+}
+
 export function photo(o: Offer) {
   return `/producto-${o.product.startsWith("Aceite") ? 0 : o.product.startsWith("Agua") ? 1 : 2}.webp`;
 }

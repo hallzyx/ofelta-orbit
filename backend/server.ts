@@ -82,6 +82,7 @@ const TEMPLATES = {
     price_pen: 41,
     was_pen: 52,
     target: 5,
+    lotUnits: 10,
   },
   agua: {
     distributor: "Distribuidora del Pacífico",
@@ -91,6 +92,7 @@ const TEMPLATES = {
     price_pen: 31,
     was_pen: 38,
     target: 10,
+    lotUnits: 20,
   },
   conserva: {
     distributor: "Distribuidora Mar Azul",
@@ -100,6 +102,7 @@ const TEMPLATES = {
     price_pen: 52,
     was_pen: 64,
     target: 8,
+    lotUnits: 5,
   },
 };
 type Offer = {
@@ -109,6 +112,7 @@ type Offer = {
   price_pen: number;
   target: number;
   baseline: number;
+  goal_units: number;
   materialized: number;
   deadline_ts: number;
 };
@@ -142,6 +146,7 @@ const config: Record<Product, [number, number]> = {
 const START = 3000;
 const PEN_PER_USDZ = 3.5;
 const FEE_BPS = 100;
+const MAX_SHOPS = 12;
 const now = Date.now;
 const rpc = new RpcServer("https://soroban-testnet.stellar.org", {
   timeout: 12,
@@ -180,6 +185,9 @@ if (
 if (!db.prepare("PRAGMA table_info(purchases)").all().some((c) => c.name === "escrow")) {
   db.exec("ALTER TABLE purchases ADD COLUMN escrow INTEGER NOT NULL DEFAULT 0");
 }
+if (!db.prepare("PRAGMA table_info(offers)").all().some((c) => c.name === "goal_units")) {
+  db.exec("ALTER TABLE offers ADD COLUMN goal_units INTEGER NOT NULL DEFAULT 0");
+}
 const escrow = escrowClient(db, rpc);
 
 function one<T>(sql: string, ...args: (string | number)[]) {
@@ -208,24 +216,40 @@ function offer(id: number) {
 function purchase(id: string) {
   return one<Order>("SELECT * FROM purchases WHERE id=?", id);
 }
+function activeRound(id: number) {
+  return one<{ escrow: number }>(
+    "SELECT escrow FROM purchases WHERE offer_id=? AND state!='failed' LIMIT 1", id,
+  );
+}
 function summary(o: Offer) {
-  const { baseline, others } = one<{ baseline: number; others: number }>(
-    "SELECT count(*) FILTER(WHERE kind='baseline') baseline,count(*) FILTER(WHERE kind!='baseline') others FROM participants WHERE offer_id=?",
+  const { baseline, others, units } = one<{ baseline: number; others: number; units: number }>(
+    `SELECT count(*) FILTER(WHERE kind='baseline') baseline,
+       count(*) FILTER(WHERE kind!='baseline') others, COALESCE(sum(units),0) units
+     FROM participants WHERE offer_id=?`,
     o.id,
   )!;
-  const joinedCount = Math.min(
-    o.target,
-    (o.materialized || others ? baseline : o.baseline) + others,
+  const joinedCount = o.goal_units ? baseline + others : Math.min(
+    o.target, (o.materialized || others ? baseline : o.baseline) + others,
   );
-  return { ...o, joinedCount, remaining: o.target - joinedCount };
+  const remaining = o.goal_units ? Math.max(0, o.goal_units - units) : o.target - joinedCount;
+  const pending = pendingReservations(o.id);
+  const remainingShops = Math.max(0, MAX_SHOPS - joinedCount - pending.count);
+  return {
+    ...o, joinedCount, remaining, committedUnits: units,
+    supplierLot: Object.values(TEMPLATES).find((template) => template.product === o.product)?.lotUnits ?? o.goal_units,
+    availableUnits: o.goal_units
+      ? (remainingShops ? Math.min(24, Math.max(0, remaining - pending.units)) : 0)
+      : (remaining > pending.count ? 24 : 0),
+    remainingShops,
+  };
 }
 function insert(key: Product, personal = false) {
   const t = TEMPLATES[key],
     [baseline, hours] = config[key];
   return Number(
     run(
-      `INSERT INTO offers(kind,distributor,product,unit_label,photo_url,price_pen,was_pen,target,baseline,deadline_ts,created_at)
- VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO offers(kind,distributor,product,unit_label,photo_url,price_pen,was_pen,target,baseline,deadline_ts,created_at,goal_units)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
       personal ? "colecta" : "marketplace",
       t.distributor,
       t.product,
@@ -237,6 +261,7 @@ function insert(key: Product, personal = false) {
       personal ? 0 : baseline,
       now() + (personal ? 72 : hours) * 3600000,
       now(),
+      t.lotUnits,
     ).lastInsertRowid,
   );
 }
@@ -246,39 +271,49 @@ function catalog() {
       "SELECT * FROM offers WHERE kind='marketplace' AND product=? ORDER BY id DESC LIMIT 1",
       TEMPLATES[key].product,
     );
-    if (latest && latest.deadline_ts > now() && summary(latest).remaining)
-      return summary(latest);
+    if (latest && latest.deadline_ts > now() && (latest.goal_units || activeRound(latest.id))) {
+      const current = summary(latest);
+      if (current.remaining && (!latest.goal_units || current.joinedCount < MAX_SHOPS))
+        return current;
+    }
     return summary(offer(insert(key))!);
   });
 }
-function pendingCount(id: number) {
-  return one<{ n: number }>(
-    "SELECT COUNT(*) n FROM purchases WHERE offer_id=? AND state='pending'",
+function pendingReservations(id: number) {
+  return one<{ count: number; units: number }>(
+    "SELECT count(*) count, COALESCE(sum(units),0) units FROM purchases WHERE offer_id=? AND state='pending'",
     id,
-  )!.n;
+  )!;
 }
 const demoPrefix = "demo:";
 function queueDemo(o: Offer, at: number, onChain: number) {
+  const current = summary(o);
+  if (!current.availableUnits) return false;
+  const units = !o.goal_units ? 1 : current.remainingShops === 1
+    ? current.availableUnits
+    : Math.min(current.availableUnits, Math.ceil(o.goal_units / 5));
   const active = new Set(all<{ signer: string }>(
     "SELECT signer FROM purchases WHERE offer_id=? AND owner LIKE 'demo:%' AND state!='failed'",
     o.id,
   ).map(({ signer }) => signer));
   const slot = NAMES.findIndex((_, i) => !active.has(demoPrefix + i));
-  if (slot < 0) return;
+  if (slot < 0) return false;
   run(
     `INSERT INTO purchases(id,owner,signer,offer_id,name,units,total,state,created,pen_per_usdz,fee_bps,escrow)
-     VALUES(?,?,?,?,?,1,?,'pending',?,?,?,?)`,
+     VALUES(?,?,?,?,?,?,?,'pending',?,?,?,?)`,
     randomUUID(),
     demoPrefix + slot,
     demoPrefix + slot,
     o.id,
     NAMES[slot],
-    o.price_pen,
+    units,
+    units * o.price_pen,
     at,
     PEN_PER_USDZ,
     FEE_BPS,
     onChain,
   );
+  return true;
 }
 function confirm(order: Order, hash: string, demoWallet?: Keypair) {
   const o = offer(order.offer_id)!,
@@ -311,8 +346,10 @@ function confirm(order: Order, hash: string, demoWallet?: Keypair) {
       "SELECT count(*) n FROM participants WHERE offer_id=? AND kind='baseline'",
       o.id,
     )!.n;
-    for (let i = baseline; i < o.baseline && summary(offer(o.id)!).remaining > pendingCount(o.id); i++)
-      queueDemo(o, at, order.escrow);
+    const activated = offer(o.id)!;
+    for (let i = baseline; i < o.baseline; i++) {
+      if (!queueDemo(activated, at, order.escrow)) break;
+    }
   }
 }
 function tick() {
@@ -322,8 +359,7 @@ function tick() {
   for (const { offer_id, first, escrow: onChain } of rows) {
     const o = offer(offer_id)!;
     if (o.deadline_ts <= now() + 10000) continue;
-    const slots = summary(o).remaining - pendingCount(o.id);
-    if (slots <= 0) continue;
+    if (!summary(o).availableUnits) continue;
     const { n } = one<{ n: number }>(
       "SELECT count(*) n FROM purchases WHERE owner LIKE 'demo:%' AND offer_id=?",
       o.id,
@@ -608,11 +644,11 @@ async function processEscrow(order: Order) {
   if (!current.order_id) {
     const { contract } = current;
     const created = await escrow.submit("round:" + offerData.id, issuer, () =>
-      invoke(contract, "create_catalog_order",
+      invoke(contract, offerData.goal_units ? "create_unit_order" : "create_catalog_order",
         nativeToScVal(BigInt(offerData.id), { type: "u64" }), addr(vendor),
         nativeToScVal(offerData.product, { type: "string" }),
         nativeToScVal(BigInt(deadline), { type: "u64" }),
-        nativeToScVal(offerData.target, { type: "u32" }),
+        nativeToScVal(offerData.goal_units || offerData.target, { type: "u32" }),
         nativeToScVal(depositUnits({ ...order, units: 1, total: offerData.price_pen }), { type: "i128" }),
       ), undefined, deadline,
     );
@@ -767,12 +803,17 @@ function checkout(owner: string, b: Checkout, origin: string) {
     (k) => TEMPLATES[k].product === o.product,
   );
   check(key, "Producto no disponible.");
-  if (!b.personal) {
+  if (b.personal) {
+    check(b.units <= TEMPLATES[key].lotUnits, "La cantidad supera el tamaño del lote.");
+  } else {
+    const current = summary(o);
     check(
       o.deadline_ts > now() + 10000 &&
-        summary(o).remaining > pendingCount(o.id),
+        current.availableUnits > 0 &&
+        (o.goal_units || activeRound(o.id)),
       "Esta ronda ya no tiene cupos. Vuelve a Ofertas para ver la siguiente.",
     );
+    check(b.units <= current.availableUnits, "La cantidad supera las unidades disponibles del lote.");
     check(
       !one(
         "SELECT id FROM purchases WHERE owner=? AND offer_id=? AND state!='failed'",
@@ -783,9 +824,7 @@ function checkout(owner: string, b: Checkout, origin: string) {
     );
   }
   const target = b.personal ? insert(key, true) : o.id;
-  const prior = one<{ escrow: number }>(
-    "SELECT escrow FROM purchases WHERE offer_id=? AND state!='failed' LIMIT 1", target,
-  );
+  const prior = activeRound(target);
   run("INSERT OR IGNORE INTO shop_keys VALUES(?,?)", owner, b.signer);
   run(
     "INSERT INTO purchases(id,owner,signer,offer_id,name,units,total,state,created,pen_per_usdz,fee_bps,escrow) VALUES(?,?,?,?,?,?,?,'pending',?,?,?,?)",

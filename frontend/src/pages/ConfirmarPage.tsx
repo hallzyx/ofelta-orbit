@@ -2,7 +2,7 @@ import { t } from "../lib/i18n";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FingerprintPattern, LoaderCircle, ShieldCheck } from "lucide-react";
-import { checkout, type Identity, type Offer } from "../lib/api";
+import { checkout, lotQuantity, type Identity, type Offer } from "../lib/api";
 
 export default function ConfirmarPage({
   onSending,
@@ -30,6 +30,7 @@ export default function ConfirmarPage({
   const [stage, setStage] = useState("");
   const [error, setError] = useState("");
   const total = units * offer.price_pen;
+  const goal = personal ? offer.supplierLot : offer.goal_units;
   const biometric = auth.kind === "passkey";
   async function pay() {
     if (stage) return;
@@ -85,8 +86,10 @@ export default function ConfirmarPage({
       <div className="protection">
         <ShieldCheck />
         <span>
-          {t("El dinero queda reservado hasta el cierre. Si no se juntan")}{" "}
-          {offer.target} {t("bodegas, vuelven los S/")}{total} {t("completos.")}
+          {goal
+            ? t("El dinero queda reservado hasta el cierre. Si no se completa el lote de {0}, recuperas los S/{1} completos.", lotQuantity(offer, goal), total)
+            : <>{t("El dinero queda reservado hasta el cierre. Si no se juntan")}{" "}
+              {offer.target} {t("bodegas, vuelven los S/")}{total} {t("completos.")}</>}
         </span>
       </div>
       {error && (

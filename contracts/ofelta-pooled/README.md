@@ -16,7 +16,7 @@ cargo test --locked
 stellar contract build --optimize=false
 ```
 
-Artifact: `target/wasm32v1-none/release/ofelta_pooled.wasm`. The marketplace image ships the tested copy at `backend/escrow.wasm` (SHA-256 `3e859cf352203baab5d36f1c314b0a5ea89967005f9f153bbbf6cd44d1c7bf45`), matching the [verified integration instance](../../docs/TESTING.md). When changing the Rust contract, build with `cargo build --locked --release --target wasm32v1-none`, repeat the Testnet checks, and replace that copy. Native tests use the SDK's in-memory environment. They do not require a funded account.
+Artifact: `target/wasm32v1-none/release/ofelta_pooled.wasm`. The marketplace image ships the tested copy at `backend/escrow.wasm` (SHA-256 `ba0a74ea9110587acebad8a48882ac5a32479eff882dc7325d0319d591170bdf`). When changing the Rust contract, build with `cargo build --locked --release --target wasm32v1-none`, repeat the Testnet checks, and replace that copy. Native tests use the SDK's in-memory environment. They do not require a funded account.
 
 ## Interface
 
@@ -25,6 +25,8 @@ Artifact: `target/wasm32v1-none/release/ofelta_pooled.wasm`. The marketplace ima
 | `__constructor` | Sets operator, treasury and asset at deployment. No setter exists. |
 | `policy` | Reads those addresses and `fee_bps` (100). |
 | `create_order` | Operator only. Three strictly increasing thresholds and strictly decreasing positive prices. Up to 12 shops and 7 days. |
+| `create_unit_order` | Operator only. Creates an exact-size supplier lot at a fixed price. The same reference cannot be reopened with a different target. |
+| `get_unit_target` | Reads the lot size; existing shop-count rounds return no unit target. |
 | `create_catalog_order` | Operator only. Creates a fixed-price round with one shop threshold, capped at 12. The catalog reference makes creation retry-safe. |
 | `commit_credit` | Operator and shop account authorize issuance and deposit in one Soroban invocation. For catalog rounds only. |
 | `commit` | A participant authorizes `units × tier1_price` before the deadline. One commitment per address per order. |

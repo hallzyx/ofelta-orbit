@@ -7,7 +7,7 @@ import {
   useParams,
 } from "react-router-dom";
 import { ArrowLeft, Check, ShieldCheck } from "lucide-react";
-import { dateLabel, fetchOrder, photo, type Order } from "../lib/api";
+import { dateLabel, fetchOrder, lotQuantity, offerProgress, photo, type Order } from "../lib/api";
 import type { BodegueroContext } from "./BodegueroShell";
 import ListoPage from "./ListoPage";
 
@@ -98,6 +98,7 @@ export default function SalaPage() {
     );
   if (!paid || receipt) return <ListoPage order={order} />;
   const o = order.offer;
+  const progress = offerProgress(o);
   const done = !o.remaining,
     refunded = order.state === "refunded",
     settled = order.state === "settled";
@@ -136,17 +137,17 @@ export default function SalaPage() {
           </p>
           <div className="line">
             <b>
-              {o.joinedCount} {t("de")} {o.target} {t("bodegas")}
+              {progress.label}
             </b>
-            {done ? <Check /> : t("Faltan {0}", o.remaining)}
+            {done ? <Check /> : t("Faltan {0}", o.goal_units ? lotQuantity(o, o.remaining) : o.remaining)}
           </div>
           <progress
-            value={o.joinedCount}
-            max={o.target}
-            aria-label={t("Bodegas reunidas")}
+            value={progress.value}
+            max={progress.max}
+            aria-label={t(o.goal_units ? "Unidades del lote confirmadas" : "Bodegas reunidas")}
           />
           <div className="shops">
-            {Array.from({ length: o.target }, (_, i) => {
+            {Array.from({ length: o.goal_units ? order.participants.length : o.target }, (_, i) => {
               const person = order.participants[i];
               return (
                 <span
@@ -210,10 +211,10 @@ export default function SalaPage() {
                   ? t("No se alcanzó el mínimo")
                   : done
                     ? t("Grupo completo")
-                    : t("Reuniendo bodegas")}
+                    : t(o.goal_units ? "Completando el lote" : "Reuniendo bodegas")}
               </b>
               <span>
-                {o.joinedCount} {t("de")} {o.target} {t("en la sala")}
+                {o.goal_units ? progress.label : <>{o.joinedCount} {t("de")} {o.target} {t("en la sala")}</>}
               </span>
             </li>
             <li

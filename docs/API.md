@@ -35,6 +35,8 @@ The server recomputes `total = units × price_pen`. The challenge is SHA-256 ove
 
 ### Reading an order
 
+- Catalog `goal_units` is the round’s immutable target (`0` for existing shop-count rounds). `supplierLot` is the current template size for a new group. `committedUnits` counts confirmed units, `remaining` is the gap to the active goal, and `availableUnits` is the maximum for a new reservation after accounting for pending transactions. `joinedCount` still counts shops.
+
 - `total` is in PEN; `amountUsdz` is a decimal string. `penPerUsdz` and `feeBps` are the terms for that purchase.
 - `hash` identifies a confirmed reservation. `closing` identifies a confirmed settlement or refund. `payout` is populated only after successful settlement and includes `vendor` and `fee` in USDZ.
 - `escrow` reports the Soroban `contract` and `order_id` for new rounds or is `null` for legacy or not-yet-created orders. For Soroban orders, `payout` contains the totals for the entire group.

@@ -106,6 +106,65 @@ fn catalog_credit_refunds_below_threshold() {
     assert_eq!(s.token().balance(&s.treasury), 0);
 }
 
+#[test]
+fn supplier_lot_counts_units_and_rejects_overfilling() {
+    let s = setup();
+    let client = s.client();
+    let product = String::from_str(&s.env, "Aceite");
+    let id = client.create_unit_order(&42, &s.distributor, &product, &2_000, &10, &1_000);
+    assert_eq!(client.get_unit_target(&id), Some(10));
+    assert_eq!(
+        id,
+        client.create_unit_order(&42, &s.distributor, &product, &2_000, &10, &1_000)
+    );
+    assert!(client
+        .try_create_unit_order(&42, &s.distributor, &product, &2_000, &11, &1_000)
+        .is_err());
+
+    let first = Address::generate(&s.env);
+    let second = Address::generate(&s.env);
+    let third = Address::generate(&s.env);
+    client.commit_credit(&id, &first, &4);
+    client.commit_credit(&id, &second, &3);
+    assert_eq!(client.current_price(&id), None);
+    assert!(client.try_commit_credit(&id, &third, &4).is_err());
+    assert_eq!(s.token().balance(&s.contract_id), 7_000);
+    client.commit_credit(&id, &third, &3);
+    let order = client.get_order(&id).unwrap();
+    assert_eq!(order.participants.len(), 3);
+    assert_eq!(order.total_units, 10);
+    assert_eq!(client.current_price(&id), Some(1_000));
+    assert!(client.try_close_order(&id).is_err());
+    s.env.ledger().with_mut(|li| li.timestamp = 2_001);
+    assert_eq!(client.close_order(&id), OrderState::Executed);
+    assert_eq!(s.token().balance(&s.distributor), 9_900);
+    assert_eq!(s.token().balance(&s.treasury), 100);
+}
+
+#[test]
+fn supplier_lot_refunds_all_units_when_one_short() {
+    let s = setup();
+    let client = s.client();
+    let id = client.create_unit_order(
+        &43,
+        &s.distributor,
+        &String::from_str(&s.env, "Agua"),
+        &2_000,
+        &20,
+        &1_000,
+    );
+    let first = Address::generate(&s.env);
+    let second = Address::generate(&s.env);
+    client.commit_credit(&id, &first, &10);
+    client.commit_credit(&id, &second, &9);
+    s.env.ledger().with_mut(|li| li.timestamp = 2_001);
+    assert_eq!(client.close_order(&id), OrderState::Refunded);
+    assert_eq!(s.token().balance(&first), 10_000);
+    assert_eq!(s.token().balance(&second), 9_000);
+    assert_eq!(s.token().balance(&s.distributor), 0);
+    assert_eq!(s.token().balance(&s.treasury), 0);
+}
+
 fn create_order(s: &Setup, deadline: u64) -> u64 {
     s.client().create_order(
         &s.organizer,

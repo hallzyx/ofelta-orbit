@@ -2,7 +2,7 @@ import { t, localized } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { ArrowRight, Wallet, Package } from "lucide-react";
-import { equivalent, dateLabel, fetchAccount, photo, type Account } from "../lib/api";
+import { equivalent, dateLabel, fetchAccount, offerProgress, photo, type Account } from "../lib/api";
 import type { BodegueroContext } from "./BodegueroShell";
 import { status } from "./SalaPage";
 
@@ -140,7 +140,7 @@ export default function MisPedidosPage({
               </small>
               <h2>{localized(item.offer.product)}</h2>
               <span>
-                {item.offer.joinedCount}/{item.offer.target} {t("bodegas ·")}{" "}
+                {offerProgress(item.offer).label} ·{" "}
                 {item.units} × S/{item.offer.price_pen}
               </span>
             </div>

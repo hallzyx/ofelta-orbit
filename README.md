@@ -4,7 +4,7 @@
 
 ![Stellar Testnet](https://img.shields.io/badge/Stellar-Testnet-142350) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6) ![Runtime](https://img.shields.io/badge/Node.js-22.18%2B-357444) ![Languages](https://img.shields.io/badge/UI-ES%20%2F%20EN-1B41C9) ![Stage](https://img.shields.io/badge/Hackathon-MVP-FFDC49)
 
-**Ofelta helps neighborhood shops in Peru reach wholesale prices together.** Rosa needs one case of sunflower oil. Buying it alone costs S/52. In the demo, five shops can get the same case for S/41 each. Rosa saves S/11 without tying up her cash in extra inventory.
+**Ofelta helps neighborhood shops in Peru reach wholesale prices together.** Rosa needs one case of sunflower oil. Buying it alone costs S/52. In the demo, shops that fill a ten-case supplier lot get the same case for S/41. Rosa saves S/11 without tying up her cash in extra inventory.
 
 [Run locally](#run-locally) · [Dokploy](#deploy-the-testnet-demo-on-dokploy) · [Demo script](docs/DEMO.md) · [Architecture](ARCHITECTURE.md) · [Settlement evidence](docs/liquidacion-usdz-v2.md) · [All docs](docs/README.md)
 
@@ -12,7 +12,7 @@
 
 ## What to review in two minutes
 
-New marketplace orders deposit test USDZ in Soroban and close automatically after their deadline. The [live Dokploy verification](docs/TESTING.md#live-browser-verification-dokploy) links five deposits from five distinct accounts in the same oil order and records what was verified before closing. The [original V2 verification record](docs/liquidacion-usdz-v2.md) is a separate historical smoke test.
+New marketplace rounds use fixed supplier lots: **10 cases of oil, 5 cases of canned fish, and 20 packs of water**. Soroban counts reserved units, rejects overfilling, and settles or refunds at closing. Existing rounds keep their original terms. The [live Dokploy verification](docs/TESTING.md#live-browser-verification-dokploy) links five deposits from five distinct accounts in the original shop-count oil order and records what was verified before closing. The [original V2 verification record](docs/liquidacion-usdz-v2.md) is a separate historical smoke test.
 
 | Question | Where to look |
 | --- | --- |

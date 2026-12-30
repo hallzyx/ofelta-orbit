@@ -82,7 +82,7 @@ function Savings() {
 }
 
 const FAQS = [
-  [t("¿Tengo que conocer a las otras bodegas?"), t("No. Puedes entrar a un grupo abierto desde las ofertas. Verás cuántas bodegas ya se sumaron y cuántas faltan.")],
+  [t("¿Tengo que conocer a las otras bodegas?"), t("No. Puedes entrar a un grupo abierto desde las ofertas. Verás cuánto se ha reservado y cuánto falta para completar el lote.")],
   [t("¿Puedo comprar una sola caja?"), t("Sí. Cada oferta indica su presentación: una caja de aceite, un pack de agua o una caja de conservas. El grupo reúne el volumen que pide la distribuidora.")],
   [t("¿Quién pone la fecha de cierre?"), t("La distribuidora define hasta cuándo vale su oferta. Revisa la fecha en la ficha antes de unirte.")],
   [t("¿El precio baja con cada bodega?"), t("Baja por tramos. Por ejemplo, si el siguiente descuento empieza con 12 bodegas, el precio se mantiene hasta que se suma la número 12.")],
@@ -147,7 +147,7 @@ export default function LandingV2({ goApp, login }: { goApp: () => void; login: 
                 <h2>{t("Una caja para cada una. Un solo pedido.")}</h2>
                 <p>{t("Rosa encuentra un grupo en Ofelta y se suma. Ya son once bodegas. Cuando se sume una más, el precio bajará de S/52 a S/46 para todas.")}</p>
                 <p><strong>{t("Prueba sumar una bodega")}</strong> {t("o mueve la barra hasta llegar a veinte.")}</p>
-                <p className="example">{t("* Ejemplo de una caja de 12 botellas de aceite. Cada distribuidora define sus precios, cantidades mínimas y fecha de cierre.")}</p>
+                <p className="example">{t("* Simulación de precios por volumen. En las ofertas, cada distribuidora fija el tamaño del lote, el precio y la fecha de cierre.")}</p>
               </div>
               <PriceDemo/>
             </div>

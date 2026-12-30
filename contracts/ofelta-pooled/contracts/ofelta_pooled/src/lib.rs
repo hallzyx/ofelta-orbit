@@ -64,6 +64,7 @@ pub enum DataKey {
     NextOrderId,
     Policy,
     CatalogOrder(u64),
+    UnitTarget(u64),
 }
 
 #[contract]
@@ -78,6 +79,19 @@ fn price_for_count(order: &Order, count: u32) -> Option<i128> {
         Some(order.tier1_price)
     } else {
         None
+    }
+}
+
+fn unit_target(env: &Env, order_id: u64) -> Option<u32> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::UnitTarget(order_id))
+}
+
+fn qualifying_price(env: &Env, order_id: u64, order: &Order) -> Option<i128> {
+    match unit_target(env, order_id) {
+        Some(target) => (order.total_units >= target).then_some(order.tier1_price),
+        None => price_for_count(order, order.participants.len()),
     }
 }
 
@@ -307,6 +321,52 @@ impl Contract {
         Self::record_commitment(env, order_id, participant, units, true)
     }
 
+    /// Fixed-price supplier lot. The unit target is independent of the shop cap.
+    pub fn create_unit_order(
+        env: Env,
+        reference: u64,
+        distributor: Address,
+        product: String,
+        deadline: u64,
+        target_units: u32,
+        unit_price: i128,
+    ) -> Result<u64, Error> {
+        if target_units == 0 || target_units > MAX_SHOPS * 24 {
+            return Err(Error::InvalidUnits);
+        }
+        if let Some(id) = env
+            .storage()
+            .persistent()
+            .get(&DataKey::CatalogOrder(reference))
+        {
+            Self::policy(env.clone()).operator.require_auth();
+            return if unit_target(&env, id) == Some(target_units) {
+                Ok(id)
+            } else {
+                Err(Error::InvalidPolicy)
+            };
+        }
+        let id = Self::create_catalog_order(
+            env.clone(),
+            reference,
+            distributor,
+            product,
+            deadline,
+            MAX_SHOPS,
+            unit_price,
+        )?;
+        let key = DataKey::UnitTarget(id);
+        env.storage().persistent().set(&key, &target_units);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        Ok(id)
+    }
+
+    pub fn get_unit_target(env: Env, order_id: u64) -> Option<u32> {
+        unit_target(&env, order_id)
+    }
+
     fn record_commitment(
         env: Env,
         order_id: u64,
@@ -340,6 +400,9 @@ impl Contract {
             .total_units
             .checked_add(units)
             .ok_or(Error::InvalidUnits)?;
+        if unit_target(&env, order_id).is_some_and(|target| order.total_units > target) {
+            return Err(Error::Capacity);
+        }
         order
             .tier1_price
             .checked_mul(i128::from(order.total_units))
@@ -391,7 +454,7 @@ impl Contract {
         }
 
         let count = order.participants.len();
-        let final_state = match price_for_count(&order, count) {
+        let final_state = match qualifying_price(&env, order_id, &order) {
             Some(final_price) => {
                 let gross = i128::from(order.total_units)
                     .checked_mul(final_price)
@@ -455,7 +518,7 @@ impl Contract {
     /// Price that would apply with the current participant count, if any.
     pub fn current_price(env: Env, order_id: u64) -> Option<i128> {
         let order = load_order(&env, order_id).ok()?;
-        price_for_count(&order, order.participants.len())
+        qualifying_price(&env, order_id, &order)
     }
 }
 

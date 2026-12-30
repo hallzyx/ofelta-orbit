@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import {
   equivalent,
+  lotQuantity,
+  offerProgress,
   fetchAccount,
   fetchOffer,
   photo,
@@ -63,9 +65,9 @@ export default function PedidoPage() {
   const existing =
     !create && account.orders.find((order) => order.offer.id === o.id);
   const total = units * o.price_pen;
-  const unavailable = !create && (!o.remaining || o.deadline_ts <= Date.now());
-  const pack = o.unit_label.includes("pack") ? "pack" : t("caja");
-  const quantity = `${units} ${pack}${units === 1 ? "" : "s"}`;
+  const maximum = create ? o.supplierLot : (o.availableUnits ?? 24);
+  const unavailable = !create && (!o.remaining || !maximum || o.deadline_ts <= Date.now());
+  const quantity = lotQuantity(o, units);
   const change = (value: boolean) => {
     setReview(value);
     window.scrollTo(0, 0);
@@ -92,8 +94,8 @@ export default function PedidoPage() {
             <div className="fact">
               <UsersRound />
               {create
-                ? t("Tu bodega abre el grupo de {0}.", o.target)
-                : t("{0} de {1} bodegas · faltan {2}", o.joinedCount, o.target, o.remaining)}
+                ? t("Meta del proveedor: {0}.", lotQuantity(o, o.supplierLot))
+                : o.goal_units ? offerProgress(o).label : t("{0} de {1} bodegas · faltan {2}", o.joinedCount, o.target, o.remaining)}
             </div>
             <div className="fact">
               <CalendarDays />
@@ -112,7 +114,7 @@ export default function PedidoPage() {
           </aside>
         ) : unavailable ? (
           <aside className="panel">
-            <h2>{t("Esta ronda cerró")}</h2>
+            <h2>{o.goal_units && o.remaining && o.deadline_ts > Date.now() ? t("No quedan unidades disponibles por ahora.") : t("Esta ronda cerró")}</h2>
             <Link className="pay" to="/bodega/ofertas">
               {t("Ver nuevas ofertas")}
             </Link>
@@ -136,7 +138,7 @@ export default function PedidoPage() {
             </small>
             <h2>{t("¿Cuánto necesitas?")}</h2>
             <p>
-              {t("Elige la cantidad para tu bodega. Ocupas un solo lugar en el grupo.")}
+              {create || o.goal_units ? t("Elige cuántas unidades quieres aportar al lote.") : t("Elige la cantidad para tu bodega. Ocupas un solo lugar en el grupo.")}
             </p>
             <div className="quantity">
               <button
@@ -149,7 +151,7 @@ export default function PedidoPage() {
               <strong aria-live="polite">{quantity}</strong>
               <button
                 aria-label={t("Agregar una unidad")}
-                disabled={units === 24}
+                disabled={units >= maximum}
                 onClick={() => setUnits(units + 1)}
               >
                 <Plus />
@@ -166,7 +168,7 @@ export default function PedidoPage() {
             </div>
             <button
               className="pay"
-              disabled={total > account.available}
+              disabled={units > maximum || total > account.available}
               onClick={() => change(true)}
             >
               {t("Revisar pago")} <ArrowRight />

@@ -44,7 +44,7 @@ A lost connection is not proof of failure. On restart the worker checks the stor
 | --- | --- | --- |
 | Display language | Browser, [translation catalog](frontend/src/lib/i18n.ts) | Product identifiers, signed details and account names are not translated. |
 | Browser identity | Local storage, passkey kit | A per-identity bearer credential scopes API reads. Reusing a passkey on another profile does not restore that local token. |
-| Offers and participants | SQLite `offers`, `participants` | A round's ID is stable; multiple units still count as one shop. In new rounds, each automated shop has its own Soroban deposit. Starter counts are previews until the first reservation; legacy room entries may have no receipt. |
+| Offers and participants | SQLite `offers`, `participants` | A round's ID is stable. New rounds count committed units against the supplier’s fixed lot, independently of the capped number of shop accounts. In new rounds, each automated shop has its own Soroban deposit. Starter counts are previews until the first reservation; legacy room entries may have no receipt. |
 | Orders | SQLite `purchases`, `shop_keys` | Exchange rate and fee terms are recorded per purchase. Available credit excludes pending, held and spent amounts. |
 | Funds | Stellar Testnet | USDZ uses seven decimal places. `1 USDZ = S/3.50` is a demo constant, not a live FX quote. |
 | Test identities | SQLite `meta`, `wallets` | Persisted keys sign new Soroban operations and legacy classic transactions. A fresh database creates its own issuer and matching escrow. |

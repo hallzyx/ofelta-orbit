@@ -38,7 +38,7 @@ const slides = [
     label: t("La compra en grupo"),
     seconds: 11,
     notes:
-      t("Con Ofelta, Rosa se une a otras cuatro bodegas. Cada una pide una caja y paga cuarenta y un soles. Rosa ahorra once sin comprar de más."),
+      t("Con Ofelta, varias bodegas completan el lote de diez cajas de aceite. Rosa aporta una y paga cuarenta y un soles: ahorra once sin comprar de más."),
   },
   {
     label: t("Ofelta en acción"),
@@ -100,7 +100,7 @@ function Slide({ index }: { index: number }) {
         <>
           <div>
             <h1>
-              {t("Cinco bodegas,")} <em>{t("un solo pedido")}</em>
+              {t("Diez cajas,")} <em>{t("un solo pedido")}</em>
             </h1>
             <p>{t("Con Ofelta, cada bodega compra solo la caja que necesita.")}</p>
             <div className="pitch-stores" aria-hidden="true">

@@ -15,7 +15,7 @@ import {
   Search,
   Tag,
 } from "lucide-react";
-import { deadlineLabel, fetchOffers, type Offer } from "../lib/api";
+import { deadlineLabel, fetchOffers, lotQuantity, offerProgress, type Offer } from "../lib/api";
 import type { BodegueroContext } from "./BodegueroShell";
 import "../styles/marketplace.css";
 
@@ -32,7 +32,7 @@ const normalize = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "");
 const productIndex = (o: Offer) =>
   categories.findIndex((c) => normalize(o.product).includes(c.key));
-const available = (o: Offer) => o.remaining > 0 && o.deadline_ts > Date.now();
+const available = (o: Offer) => (o.availableUnits ?? o.remaining) > 0 && o.deadline_ts > Date.now();
 
 function Highlights({
   items,
@@ -265,9 +265,10 @@ export default function OfertasPage() {
       )}
       <div className="mp-grid">
         {visible.map((o) => {
+          const progress = offerProgress(o);
           const pct = Math.min(
             100,
-            Math.round((o.joinedCount / o.target) * 100),
+            Math.round((progress.value / progress.max) * 100),
           );
           const index = productIndex(o);
           const open = available(o);
@@ -290,7 +291,7 @@ export default function OfertasPage() {
                     ? t("Ahorras S/{0}", o.was_pen - o.price_pen)
                     : expired
                       ? t("Finalizada")
-                      : t("Grupo completo")}
+                      : !o.remaining ? t("Grupo completo") : t("Sin disponibilidad")}
                 </span>
               </div>
               <div className="mp-body">
@@ -306,10 +307,10 @@ export default function OfertasPage() {
                     <div className="mp-fill" style={{ width: pct + "%" }} />
                   </div>
                   <p>
-                    {o.joinedCount} {t("de")} {o.target} {t("bodegas")}{" "}
+                    {progress.label}{" "}
                     {open && (
                       <span className="mp-warn">
-                        {o.remaining === 1
+                        {o.goal_units ? t("Faltan {0} para completar el lote.", lotQuantity(o, o.remaining)) : o.remaining === 1
                           ? t("Falta 1")
                           : t("Faltan {0}", o.remaining)}
                       </span>
