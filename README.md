@@ -10,6 +10,8 @@
 
 **Live Soroban contract (Stellar Testnet):** [`CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU`](https://stellar.expert/explorer/testnet/contract/CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU) · [Check deployed API](https://ofelta.arroz.dev/api/health)
 
+**Live USDZ Stellar Asset Contract:** [`CD2HHEW5MF4BBMRQPFA45TB2WFOPYORVX73YZ2POVEZLNVTFTEHV2KY3`](https://stellar.expert/explorer/testnet/contract/CD2HHEW5MF4BBMRQPFA45TB2WFOPYORVX73YZ2POVEZLNVTFTEHV2KY3) · [Verified mint and deposit](docs/TESTING.md#live-usdz-issuance).
+
 **Verified on the public demo:** [canned-fish order #1](docs/TESTING.md#live-supplier-lot-verification) reached its five-case target with three accounts. [Buyer: 3 cases](https://stellar.expert/explorer/testnet/tx/c5d40d8335d624aac5974f9eae53798576648c71b9f1af2b60a6ff3048eb00f2) · [Demo shop: 1 case](https://stellar.expert/explorer/testnet/tx/c172641da3eea2f3e00f69e57f41ea61436e6d00b1990f0f68eca3b27e823d71) · [Demo shop: 1 case](https://stellar.expert/explorer/testnet/tx/2c29da60f3f6a72d2d24366e4e0943d992ea0136479d2a3e96f7724455086f65).
 
 ![Ofelta’s English landing page showing the group buying proposal](docs/images/landing-en.webp)

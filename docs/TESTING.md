@@ -16,6 +16,18 @@ On December 30, 2026 (UTC), [canned-fish order #1 was created](https://stellar.e
 
 The order was `Open` when verified. These receipts show that the live order met its unit target, while the [isolated integration test](#local-checks) shows automatic settlement and refund.
 
+### Live USDZ issuance
+
+| Identifier | Stellar Testnet address |
+| --- | --- |
+| USDZ issuer | [`GDAKKCJQSM53JVJBAEHQ7LZOJJP3XDNLHIXNQNNZUJO7GNIHYIES7NMT`](https://stellar.expert/explorer/testnet/account/GDAKKCJQSM53JVJBAEHQ7LZOJJP3XDNLHIXNQNNZUJO7GNIHYIES7NMT) |
+| USDZ Stellar Asset Contract (SAC) | [`CD2HHEW5MF4BBMRQPFA45TB2WFOPYORVX73YZ2POVEZLNVTFTEHV2KY3`](https://stellar.expert/explorer/testnet/contract/CD2HHEW5MF4BBMRQPFA45TB2WFOPYORVX73YZ2POVEZLNVTFTEHV2KY3) |
+| Marketplace escrow | [`CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU`](https://stellar.expert/explorer/testnet/contract/CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU) |
+
+The [three-case checkout transaction](https://stellar.expert/explorer/testnet/tx/c5d40d8335d624aac5974f9eae53798576648c71b9f1af2b60a6ff3048eb00f2) contains two events from the USDZ SAC: `mint` issued **44.5714287 USDZ** to the buyer’s backend-managed test account, then `transfer` moved that same amount into the escrow. The escrow’s `commit` event recorded the three cases against order #1. The mint and deposit were confirmed in one transaction.
+
+The demo simulates shops, purchasing credit, and fulfillment. **USDZ issuance and transfers are recorded on Stellar Testnet.** The token has no fiat redemption in this demo.
+
 ## Live browser verification (Dokploy)
 
 On December 29, 2026, a shopper used a passkey in the [public marketplace](https://ofelta.arroz.dev/bodega/ofertas) to reserve one S/41 case of sunflower oil. After that reservation was confirmed, four automated test shops joined. The room reached **5 of 5**. On-chain inspection confirmed five distinct Stellar addresses and five successful `commit_credit` transactions on [the Dokploy escrow](https://stellar.expert/explorer/testnet/contract/CCMYO374VB2C6AG7AIUZFCR3MVAZUWYZLANAQCVJD7YP22TACL4P7QB6), order **#1**.

@@ -38,7 +38,7 @@ A successful close pays the vendor **gross minus floor(gross / 100)** and the tr
 
 ## Inspect the live order without submitting
 
-Open the [live Testnet contract](https://stellar.expert/explorer/testnet/contract/CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU) and the [three receipts](../../docs/TESTING.md#live-supplier-lot-verification). To read its state directly with [Stellar CLI](https://developers.stellar.org/docs/tools/cli), use these POSIX shell commands. `--send=no` simulates the reads; the public source address needs no private key.
+Inspect the [live USDZ asset and mint proof](../../docs/TESTING.md#live-usdz-issuance). Open the [live Testnet contract](https://stellar.expert/explorer/testnet/contract/CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU) and the [three receipts](../../docs/TESTING.md#live-supplier-lot-verification). To read its state directly with [Stellar CLI](https://developers.stellar.org/docs/tools/cli), use these POSIX shell commands. `--send=no` simulates the reads; the public source address needs no private key.
 
 ```sh
 ID=CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU
