@@ -6,7 +6,7 @@
 
 **Ofelta helps neighborhood shops in Peru reach wholesale prices together.** Rosa needs one case of sunflower oil. Buying it alone costs S/52. In the demo, shops that fill a ten-case supplier lot get the same case for S/41. Rosa saves S/11 without tying up her cash in extra inventory.
 
-[Run locally](#run-locally) · [Dokploy](#deploy-the-testnet-demo-on-dokploy) · [Demo script](docs/DEMO.md) · [Architecture](ARCHITECTURE.md) · [Settlement evidence](docs/liquidacion-usdz-v2.md) · [All docs](docs/README.md)
+[Run locally](#run-locally) · [Dokploy](#deploy-the-testnet-demo-on-dokploy) · [Demo script](docs/DEMO.md) · [Architecture](ARCHITECTURE.md) · [Verification](docs/TESTING.md) · [All docs](docs/README.md)
 
 **Live Soroban contract (Stellar Testnet):** [`CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU`](https://stellar.expert/explorer/testnet/contract/CCUJWUVHO7LOBTZEZUNYT4FT2VWV75DP4ZUBQZVDFXX2NWZFESZBLPIU) · [Check deployed API](https://ofelta.arroz.dev/api/health)
 
@@ -14,18 +14,16 @@
 
 ![Ofelta’s English landing page showing the group buying proposal](docs/images/landing-en.webp)
 
-## What to review in two minutes
+## Review in two minutes
 
-New marketplace rounds use fixed supplier lots: **10 cases of oil, 5 cases of canned fish, and 20 packs of water**. Soroban counts reserved units, rejects overfilling, and settles or refunds at closing. Existing rounds keep their original terms. The [live Dokploy verification](docs/TESTING.md#live-browser-verification-dokploy) links five deposits from five distinct accounts in the original shop-count oil order and records what was verified before closing. The [original V2 verification record](docs/liquidacion-usdz-v2.md) is a separate historical smoke test.
+| Check | What to open | Expected result |
+| --- | --- | --- |
+| Try a purchase | [Live marketplace](https://ofelta.arroz.dev/bodega/ofertas) · [Demo script](docs/DEMO.md) | Public browsing, then passkey or demo-key approval to reserve a quantity. |
+| Verify the live escrow | [Contract reads](contracts/ofelta-pooled/README.md#inspect-the-live-order-without-submitting) | Canned-fish order #1 contains 5 cases from 3 Testnet accounts. |
+| Verify automatic closing | [Settlement and refund receipts](docs/TESTING.md#local-checks) | The isolated test paid the distributor and a 1% Ofelta commission on a full lot; a different incomplete lot was refunded. |
+| Trace the implementation | [Architecture](ARCHITECTURE.md#browser-to-receipt) · [Rust source](contracts/ofelta-pooled/contracts/ofelta_pooled/src/lib.rs) | The backend schedules closing, and Soroban enforces capacity, the deadline and the outcome. |
 
-| Question | Where to look |
-| --- | --- |
-| Why build this? | [Five-slide pitch](frontend/src/pages/PitchPage.tsx) · [PRODUCE, August 2026](https://www.producempresarial.pe/wp-content/uploads/2026/09/PPT_-Bodegueros_2025_04.08.2026_rev.pdf) reports **403,412** formal shops in 2025. This is market context, not Ofelta adoption. |
-| What does a shopkeeper do? | [Browse offers](frontend/src/pages/OfertasPage.tsx), join an open round or start a group, reserve funds and follow the [order room](frontend/src/pages/SalaPage.tsx). |
-| What actually moves on Stellar? | [The server](backend/server.ts) sends an authenticated deposit for each shop to the round’s Soroban escrow. The contract pays the distributor at closing or returns the full deposits. [Testnet integration test](backend/integration.test.ts). |
-| What runs on Soroban? | [The Rust contract](contracts/ofelta-pooled/) escrows deposits, applies fixed catalog prices or standalone price tiers, and splits proceeds. |
-| How does Ofelta earn revenue? | On a successful new purchase, the distributor receives the final amount less a **1% commission**. No added buyer fee. No commission on refunds. |
-| What is simulated? | The starting S/3,000 credit, automated shops and fulfillment. The automated accounts submit verifiable Testnet deposits after the first confirmed shopper. **No real money or deliveries.** [Trust boundaries](SECURITY.md). |
+New rounds use **10 cases of oil, 5 cases of canned fish, and 20 packs of water**. Existing rounds keep their original terms. Balances, automated shops and fulfillment are simulated; the receipts are verifiable Testnet transactions. [Trust boundaries](SECURITY.md) · [Market source: PRODUCE, August 2026](https://www.producempresarial.pe/wp-content/uploads/2026/09/PPT_-Bodegueros_2025_04.08.2026_rev.pdf).
 
 ## Run locally
 
